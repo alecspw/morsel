@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, GestureResponderEvent, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleProp,
+  ActivityIndicator, GestureResponderEvent, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp,
   StyleSheet, Text, TextStyle, TextInput, TextInputProps, View, ViewStyle, LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -206,6 +206,55 @@ export function Slider({ value, onChange, min = 0, max = 100, color }: { value: 
         <View style={{ width: `${frac * 100}%`, height: 8, borderRadius: 4, backgroundColor: color ?? t.primary }} />
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', left: `${frac * 100}%`, marginLeft: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', borderWidth: 3, borderColor: color ?? t.primary }} />
+    </View>
+  );
+}
+
+/** Centered dialog shell used by Menu and Prompt. */
+function Dialog({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: space.xl }}>
+        <Pressable onPress={() => {}} style={{ backgroundColor: t.card, borderRadius: radius, padding: space.lg, gap: space.sm }}>{children}</Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/** Action list in a dialog; works the same on native and web. */
+export function Menu({ visible, title, items, onClose }: { visible: boolean; title?: string; items: { label: string; icon: IconName; onPress: () => void; hidden?: boolean }[]; onClose: () => void }) {
+  return (
+    <Dialog visible={visible} onClose={onClose}>
+      {title ? <H>{title}</H> : null}
+      {items.filter((i) => !i.hidden).map((i) => <Row key={i.label} icon={i.icon} title={i.label} onPress={() => { onClose(); i.onPress(); }} />)}
+    </Dialog>
+  );
+}
+
+/** Single text/number input dialog (Alert.prompt is iOS-only). */
+export function Prompt({ visible, title, initial = '', keyboardType, submitLabel, onSubmit, onClose }: {
+  visible: boolean; title: string; initial?: string; keyboardType?: TextInputProps['keyboardType']; submitLabel: string; onSubmit: (v: string) => void; onClose: () => void;
+}) {
+  const [v, setV] = useState(initial);
+  useEffect(() => { if (visible) setV(initial); }, [visible, initial]);
+  return (
+    <Dialog visible={visible} onClose={onClose}>
+      <H>{title}</H>
+      <Field value={v} onChangeText={setV} keyboardType={keyboardType} autoCapitalize="sentences" autoFocus onSubmitEditing={() => v.trim() && (onClose(), onSubmit(v))} />
+      <Button title={submitLabel} disabled={!v.trim()} onPress={() => { onClose(); onSubmit(v); }} />
+    </Dialog>
+  );
+}
+
+/** - value + control with a label produced by the caller. */
+export function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => void; onPlus: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <IconBtn icon="remove" size={18} onPress={onMinus} />
+      <Text style={{ color: t.text, fontSize: 16, fontWeight: '700', minWidth: 54, textAlign: 'center', fontVariant: ['tabular-nums'] }}>{label}</Text>
+      <IconBtn icon="add" size={18} onPress={onPlus} />
     </View>
   );
 }

@@ -3,18 +3,22 @@ import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Switch, Text, View } from 'react-native';
-import { Button, Card, Divider, ErrorText, Field, H, Row, Screen, Segmented, Sub, Title } from '../../components/ui';
-import { Units, volOut, volUnit, weightOut, weightUnit } from '../../lib/nutrition';
+import { Button, Card, Chip, ChipRow, Divider, ErrorText, Field, H, Row, Screen, Segmented, Stepper, Sub, Title } from '../../components/ui';
+import { LANGS, getLang, useT, type Lang } from '../../i18n';
+import { Units, shiftTime, volOut, volUnit, weightOut, weightUnit } from '../../lib/nutrition';
 import { Health, errMsg, health, pb, uid } from '../../lib/pb';
-import { getPrefs, setPrefs, setWaterReminders, type Prefs } from '../../lib/reminders';
+import { getPrefs, scheduleMealReminders, setPrefs, setWaterReminders, type Prefs } from '../../lib/reminders';
+import { MEALS, mealLabel, type Meal } from '../../lib/types';
 import { useSession } from '../../lib/session';
 import { confirm, notify, num } from '../../lib/util';
 import { useTheme } from '../../theme';
 
-const COLLECTIONS = ['diary_entries', 'weights', 'body_measurements', 'water_logs', 'fasts', 'exercises', 'grocery_items', 'favorites'];
+const COLLECTIONS = ['diary_entries', 'weights', 'body_measurements', 'water_logs', 'fasts', 'exercises', 'grocery_items', 'favorites', 'meals', 'meal_plan', 'activity'];
+const DEFAULT_TIME: Record<Meal, string> = { breakfast: '08:00', lunch: '12:30', dinner: '19:00', snack: '16:00' };
 
 export default function Profile() {
   const t = useTheme();
+  const tr = useT();
   const router = useRouter();
   const { user, refresh, logout } = useSession();
   const [prefs, setP] = useState<Prefs>({ fastAlert: true, waterAlert: false });
@@ -25,15 +29,21 @@ export default function Profile() {
   if (!user) return null;
   const u = user.units ?? 'metric';
 
+  const setLanguage = async (v: Lang) => { await pb.collection('users').update(uid(), { language: v }); refresh(); };
+  const mr = user.meal_reminders ?? {};
+  const setMeals = async (next: Partial<Record<Meal, string>>) => {
+    if (!(await scheduleMealReminders(next)) && Object.keys(next).length) { notify(tr('profile.notifOff'), Platform.OS === 'web' ? tr('profile.notifWeb') : tr('profile.notifSettings')); return; }
+    await pb.collection('users').update(uid(), { meal_reminders: next }); refresh();
+  };
   const setUnits = async (v: Units) => { await pb.collection('users').update(uid(), { units: v }); refresh(); };
   const saveWater = async () => {
     const ml = Math.round(u === 'imperial' ? num(water) * 29.5735 : num(water));
-    if (ml < 500 || ml > 8000) return setErr('Water goal should be between 500 and 8000 ml');
+    if (ml < 500 || ml > 8000) return setErr(tr('profile.waterRange'));
     setErr(''); await pb.collection('users').update(uid(), { water_goal_ml: ml }); refresh();
   };
   const toggle = async (k: keyof Prefs, v: boolean) => {
     const next = { ...prefs, [k]: v };
-    if (k === 'waterAlert' && !(await setWaterReminders(v)) && v) { notify('Notifications unavailable', Platform.OS === 'web' ? 'Reminders need the mobile app.' : 'Allow notifications in system settings.'); return; }
+    if (k === 'waterAlert' && !(await setWaterReminders(v)) && v) { notify(tr('profile.notifOff'), Platform.OS === 'web' ? tr('profile.notifWeb') : tr('profile.notifSettings')); return; }
     setP(next); await setPrefs(next);
   };
 
@@ -53,64 +63,91 @@ export default function Profile() {
         const file = new File(Paths.cache, 'morsel-export.json');
         if (file.exists) file.delete();
         file.create(); file.write(json);
-        await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Export Morsel data' });
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: tr('profile.exportTitle') });
       }
-    } catch (e) { notify('Export failed', errMsg(e)); }
+    } catch (e) { notify(tr('profile.exportFail'), errMsg(e)); }
   };
-  const del = () => confirm('Delete account', 'This permanently deletes your account and all of your data on this server. It cannot be undone.', async () => {
-    try { await pb.collection('users').delete(uid()); pb.authStore.clear(); } catch (e) { notify('Could not delete account', errMsg(e)); }
-  }, 'Delete forever');
+  const del = () => confirm(tr('profile.deleteAccount'), tr('profile.deleteMsg'), async () => {
+    try { await pb.collection('users').delete(uid()); pb.authStore.clear(); } catch (e) { notify(tr('profile.deleteFail'), errMsg(e)); }
+  }, tr('profile.deleteForever'));
 
   return (
     <Screen>
-      <Title>Profile</Title>
+      <Title>{tr('tab.profile')}</Title>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: t.coral, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: '#fff', fontSize: 24, fontWeight: '800' }}>{(user.name || user.email || '?')[0].toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: t.text, fontSize: 19, fontWeight: '700' }}>{user.name || 'Morsel user'}</Text>
+          <Text style={{ color: t.text, fontSize: 19, fontWeight: '700' }}>{user.name || tr('profile.defaultName')}</Text>
           <Sub>{user.email}</Sub>
         </View>
       </Card>
 
       <Card>
-        <Row icon="flag-outline" title="Goals & macros" sub={`${user.calorie_goal} kcal  ·  ${weightOut(user.goal_weight_kg, u)} ${weightUnit(u)} goal`} onPress={() => router.push('/goals')} />
+        <Row icon="flag-outline" title={tr('profile.goalsRow')} sub={tr('profile.goalSub', { kcal: user.calorie_goal, w: weightOut(user.goal_weight_kg, u), unit: weightUnit(u) })} onPress={() => router.push('/goals')} />
         <Divider />
-        <Row icon="cart-outline" color={t.mint} title="Grocery list" onPress={() => router.push('/grocery')} />
+        <Row icon="cart-outline" color={t.mint} title={tr('profile.grocery')} onPress={() => router.push('/grocery')} />
+        <Divider />
+        <Row icon="calendar-outline" color={t.violet} title={tr('profile.planner')} onPress={() => router.push('/planner')} />
+        <Divider />
+        <Row icon="bookmark-outline" color={t.amber} title={tr('profile.savedMeals')} onPress={() => router.push('/saved-meals')} />
       </Card>
 
       <Card style={{ gap: 12 }}>
-        <H>Units</H>
-        <Segmented value={u} onChange={setUnits} options={[{ key: 'metric', label: 'Metric (kg, cm, ml)' }, { key: 'imperial', label: 'Imperial (lb, in, fl oz)' }]} />
+        <H>{tr('profile.units')}</H>
+        <Segmented value={u} onChange={setUnits} options={[{ key: 'metric', label: tr('profile.metric') }, { key: 'imperial', label: tr('profile.imperial') }]} />
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
-          <Field label="Daily water goal" suffix={volUnit(u)} value={water === String(user.water_goal_ml) ? String(volOut(user.water_goal_ml, u)) : water} onChangeText={setWater} keyboardType="decimal-pad" />
-          <Button kind="soft" title="Save" onPress={saveWater} />
+          <Field label={tr('profile.waterGoal')} suffix={volUnit(u)} value={water === String(user.water_goal_ml) ? String(volOut(user.water_goal_ml, u)) : water} onChangeText={setWater} keyboardType="decimal-pad" />
+          <Button kind="soft" title={tr('common.save')} onPress={saveWater} />
         </View>
         <ErrorText>{err}</ErrorText>
       </Card>
 
       <Card>
-        <H>Reminders</H>
-        <Row icon="timer-outline" title="Fast complete" sub="Alert when your fasting goal is reached" right={<Switch value={prefs.fastAlert} onValueChange={(v) => toggle('fastAlert', v)} trackColor={{ true: t.primary }} />} />
+        <H>{tr('profile.reminders')}</H>
+        <Row icon="timer-outline" title={tr('profile.fastDone')} sub={tr('profile.fastDoneSub')} right={<Switch value={prefs.fastAlert} onValueChange={(v) => toggle('fastAlert', v)} trackColor={{ true: t.primary }} />} />
         <Divider />
-        <Row icon="water-outline" color={t.blue} title="Water reminders" sub="Six gentle nudges between 10:00 and 20:00" right={<Switch value={prefs.waterAlert} onValueChange={(v) => toggle('waterAlert', v)} trackColor={{ true: t.primary }} />} />
-        {Platform.OS === 'web' ? <Sub style={{ marginTop: 6 }}>Reminders run on iOS and Android only.</Sub> : null}
+        <Row icon="water-outline" color={t.blue} title={tr('profile.water')} sub={tr('profile.waterSub')} right={<Switch value={prefs.waterAlert} onValueChange={(v) => toggle('waterAlert', v)} trackColor={{ true: t.primary }} />} />
+        {Platform.OS === 'web' ? <Sub style={{ marginTop: 6 }}>{tr('profile.webReminders')}</Sub> : null}
       </Card>
 
       <Card>
-        <H>Server</H>
-        <Row icon="server-outline" color={t.violet} title={pb.baseURL} sub={h === null ? 'Checking...' : h ? `Online  ·  AI estimates ${h.ai ? 'enabled' : 'not configured'}` : 'Unreachable'} />
+        <H>{tr('profile.mealReminders')}</H>
+        <Sub style={{ marginBottom: 6 }}>{tr('profile.mealRemindersSub')}</Sub>
+        {MEALS.map((m, i) => {
+          const at = mr[m.key];
+          return (
+            <View key={m.key}>
+              {i ? <Divider /> : null}
+              <Row icon={m.icon as never} title={mealLabel(m.key)}
+                right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  {at ? <Stepper label={at} onMinus={() => setMeals({ ...mr, [m.key]: shiftTime(at, -30) })} onPlus={() => setMeals({ ...mr, [m.key]: shiftTime(at, 30) })} /> : null}
+                  <Switch value={!!at} onValueChange={(v) => { const { [m.key]: _x, ...rest } = mr; setMeals(v ? { ...rest, [m.key]: DEFAULT_TIME[m.key] } : rest); }} trackColor={{ true: t.primary }} />
+                </View>} />
+            </View>
+          );
+        })}
+      </Card>
+
+      <Card style={{ gap: 12 }}>
+        <H>{tr('profile.language')}</H>
+        <ChipRow>{LANGS.map((l) => <Chip key={l.key} label={l.label} active={getLang() === l.key} onPress={() => setLanguage(l.key)} />)}</ChipRow>
       </Card>
 
       <Card>
-        <Row icon="download-outline" title="Export my data" sub="Everything you logged, as JSON" onPress={exportData} />
-        <Divider />
-        <Row icon="information-circle-outline" color={t.sub} title="About and licence" onPress={() => router.push('/about')} />
+        <H>{tr('profile.server')}</H>
+        <Row icon="server-outline" color={t.violet} title={pb.baseURL} sub={h === null ? tr('profile.checking') : h ? tr('profile.online', { state: h.ai ? tr('profile.aiOn') : tr('profile.aiOff') }) : tr('profile.unreachable')} />
       </Card>
 
-      <Button kind="soft" icon="log-out-outline" title="Log out" onPress={logout} />
-      <Button kind="ghost" title="Delete account" onPress={del} style={{ marginTop: -8 }} />
+      <Card>
+        <Row icon="download-outline" title={tr('profile.export')} sub={tr('profile.exportSub')} onPress={exportData} />
+        <Divider />
+        <Row icon="information-circle-outline" color={t.sub} title={tr('profile.about')} onPress={() => router.push('/about')} />
+      </Card>
+
+      <Button kind="soft" icon="log-out-outline" title={tr('profile.logout')} onPress={logout} />
+      <Button kind="ghost" title={tr('profile.deleteAccount')} onPress={del} style={{ marginTop: -8 }} />
     </Screen>
   );
 }

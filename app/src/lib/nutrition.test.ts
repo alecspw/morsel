@@ -58,3 +58,43 @@ test('dates, age, projection', () => {
   assert.equal(n.dateKey(d), '2026-03-12');
   assert.equal(n.projectedGoalDate(75, 75, 0.5), null);
 });
+
+test('nutrient references and status', () => {
+  assert.equal(n.satfatLimitG(2000), 22);
+  assert.equal(n.nutrientStatus('min', 30, n.NUTRIENT_REF.fiberMinG), 'good');
+  assert.equal(n.nutrientStatus('min', 12, n.NUTRIENT_REF.fiberMinG), 'low');
+  assert.equal(n.nutrientStatus('max', 30, n.NUTRIENT_REF.sugarMaxG), 'good');
+  assert.equal(n.nutrientStatus('max', 45, n.NUTRIENT_REF.sugarMaxG), 'near');
+  assert.equal(n.nutrientStatus('max', 50, n.NUTRIENT_REF.sugarMaxG), 'near');
+  assert.equal(n.nutrientStatus('max', 50.1, n.NUTRIENT_REF.sugarMaxG), 'over');
+});
+
+test('scaleExtras snapshots per-100g values', () => {
+  assert.deepEqual(n.scaleExtras({ sugar_100g: 10, fiber_100g: 3, satfat_100g: 2, salt_100g: 1.2 }, 150), { sugar: 15, fiber: 4.5, satfat: 3, salt: 1.8 });
+  assert.deepEqual(n.scaleExtras({}, 100), { sugar: 0, fiber: 0, satfat: 0, salt: 0 });
+});
+
+test('steps to kcal scales with weight', () => {
+  assert.equal(n.stepsKcal(10000, 70), 400);
+  assert.equal(n.stepsKcal(10000, 140), 800);
+  assert.equal(n.stepsKcal(5000, 0), 200);
+  assert.equal(n.stepsKcal(-5, 70), 0);
+});
+
+test('weekStart is Monday', () => {
+  assert.equal(n.weekStart('2026-03-04'), '2026-03-02'); // Wednesday
+  assert.equal(n.weekStart('2026-03-02'), '2026-03-02');
+  assert.equal(n.weekStart('2026-03-08'), '2026-03-02'); // Sunday
+});
+
+test('mergeIngredients sums by name', () => {
+  assert.deepEqual(n.mergeIngredients([{ name: 'Oats', grams: 40 }, { name: 'milk', grams: 200 }, { name: 'oats ', grams: 60.4 }]), [{ name: 'Oats', grams: 100 }, { name: 'milk', grams: 200 }]);
+});
+
+test('time helpers', () => {
+  assert.equal(n.normTime('8:05'), '08:05');
+  assert.equal(n.normTime('24:00'), null);
+  assert.equal(n.normTime('nope'), null);
+  assert.equal(n.shiftTime('23:45', 30), '00:15');
+  assert.equal(n.shiftTime('00:10', -30), '23:40');
+});

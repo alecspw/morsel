@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PocketBase, { AsyncAuthStore } from 'pocketbase';
+import { t } from '../i18n';
 import type { User } from './types';
 
 export const DEFAULT_URL = 'http://localhost:8090';
@@ -33,7 +34,7 @@ export async function setServerUrl(u: string): Promise<string> {
   return url;
 }
 
-export type Health = { ok: boolean; ai: boolean };
+export type Health = { ok: boolean; ai: boolean; signup?: boolean };
 export async function health(): Promise<Health> {
   return pb.send('/api/morsel/health', { method: 'GET' });
 }
@@ -44,5 +45,5 @@ export const uid = () => pb.authStore.record!.id;
 export function errMsg(e: unknown): string {
   const x = e as { response?: { message?: string; data?: Record<string, { message: string }> }; message?: string };
   const first = x?.response?.data && Object.values(x.response.data)[0]?.message;
-  return first || x?.response?.message || x?.message || 'Something went wrong';
+  return first || x?.response?.message || x?.message || t('common.error');
 }

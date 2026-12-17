@@ -1,13 +1,14 @@
 import { Alert, Platform } from 'react-native';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
+import { t } from '../i18n';
 
-export function confirm(title: string, message: string, onOk: () => void, okLabel = 'Delete') {
+export function confirm(title: string, message: string, onOk: () => void, okLabel = t('common.delete')) {
   if (Platform.OS === 'web') {
     if (window.confirm(`${title}\n${message}`)) onOk();
     return;
   }
-  Alert.alert(title, message, [{ text: 'Cancel', style: 'cancel' }, { text: okLabel, style: 'destructive', onPress: onOk }]);
+  Alert.alert(title, message, [{ text: t('common.cancel'), style: 'cancel' }, { text: okLabel, style: 'destructive', onPress: onOk }]);
 }
 export function notify(title: string, message?: string) {
   if (Platform.OS === 'web') window.alert(message ? `${title}\n${message}` : title);

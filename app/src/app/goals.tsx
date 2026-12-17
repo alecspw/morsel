@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useT } from '../i18n';
+import { DEFAULT_STEP_GOAL } from '../lib/nutrition';
 import { Button, Card, Chip, ChipRow, ErrorText, Field, H, Screen, Segmented, Slider, Sub } from '../components/ui';
 import {
   Activity, GoalType, Pcts, ageFromBirthdate, bmr, calorieGoal, macroGrams, rebalance, tdee, weightIn, weightOut, weightUnit,
@@ -10,11 +12,12 @@ import { useSession } from '../lib/session';
 import { num } from '../lib/util';
 import { macroColor, useTheme } from '../theme';
 
-const GOALS: { key: GoalType; label: string }[] = [{ key: 'lose', label: 'Lose' }, { key: 'maintain', label: 'Maintain' }, { key: 'gain', label: 'Gain' }];
-const ACT: [Activity, string][] = [['sedentary', 'Mostly seated'], ['light', 'Light'], ['moderate', 'Moderate'], ['active', 'Active'], ['very_active', 'Athlete']];
+const GOALS: GoalType[] = ['lose', 'maintain', 'gain'];
+const ACT: Activity[] = ['sedentary', 'light', 'moderate', 'active', 'very_active'];
 
 export default function Goals() {
   const t = useTheme();
+  const tr = useT();
   const router = useRouter();
   const { user, refresh } = useSession();
   const u = user!.units ?? 'metric';
@@ -24,6 +27,7 @@ export default function Goals() {
   const [act, setAct] = useState<Activity>(user!.activity_level);
   const [gw, setGw] = useState(String(weightOut(user!.goal_weight_kg, u)));
   const [rate, setRate] = useState(user!.weekly_rate_kg || 0.5);
+  const [steps, setSteps] = useState(String(user!.step_goal || DEFAULT_STEP_GOAL));
   const [err, setErr] = useState('');
   const g = macroGrams(num(kcal), p);
 
@@ -37,10 +41,12 @@ export default function Goals() {
   const save = async () => {
     try {
       const c = Math.round(num(kcal));
-      if (c < 800 || c > 8000) throw new Error('Calorie goal should be between 800 and 8000');
+      if (c < 800 || c > 8000) throw new Error(tr('goals.calRange'));
+      const sg = Math.round(num(steps));
+      if (sg < 1000 || sg > 50000) throw new Error(tr('goals.stepRange'));
       await pb.collection('users').update(uid(), {
         calorie_goal: c, protein_pct: p.protein, carbs_pct: p.carbs, fat_pct: p.fat, goal_type: goal, activity_level: act,
-        goal_weight_kg: +weightIn(num(gw), u).toFixed(1), weekly_rate_kg: goal === 'maintain' ? 0 : rate,
+        goal_weight_kg: +weightIn(num(gw), u).toFixed(1), weekly_rate_kg: goal === 'maintain' ? 0 : rate, step_goal: sg,
       });
       await refresh(); router.back();
     } catch (e) { setErr(errMsg(e)); }
@@ -56,28 +62,32 @@ export default function Goals() {
   );
 
   return (
-    <Screen footer={<><ErrorText>{err}</ErrorText><Button title="Save" onPress={save} /></>} bottomInset>
+    <Screen footer={<><ErrorText>{err}</ErrorText><Button title={tr('common.save')} onPress={save} /></>} bottomInset>
       <Card style={{ gap: 12 }}>
-        <H>Goal</H>
-        <Segmented value={goal} onChange={setGoal} options={GOALS} />
+        <H>{tr('goals.goal')}</H>
+        <Segmented value={goal} onChange={setGoal} options={GOALS.map((k) => ({ key: k, label: tr(`goals.${k}`) }))} />
         {goal !== 'maintain' ? (
           <>
-            <Field label="Goal weight" suffix={weightUnit(u)} value={gw} onChangeText={setGw} keyboardType="decimal-pad" />
-            <Sub>Weekly pace (kg)</Sub>
+            <Field label={tr('goals.goalWeight')} suffix={weightUnit(u)} value={gw} onChangeText={setGw} keyboardType="decimal-pad" />
+            <Sub>{tr('goals.pace')}</Sub>
             <ChipRow>{[0.25, 0.5, 0.75, 1].map((r) => <Chip key={r} label={String(r)} active={rate === r} onPress={() => setRate(r)} />)}</ChipRow>
           </>
         ) : null}
-        <Sub>Activity level</Sub>
-        <ChipRow>{ACT.map(([k, l]) => <Chip key={k} label={l} active={act === k} onPress={() => setAct(k)} />)}</ChipRow>
+        <Sub>{tr('goals.activityLevel')}</Sub>
+        <ChipRow>{ACT.map((k) => <Chip key={k} label={tr(`goals.${k}`)} active={act === k} onPress={() => setAct(k)} />)}</ChipRow>
       </Card>
       <Card style={{ gap: 12 }}>
-        <H>Daily calories</H>
+        <H>{tr('goals.dailyCalories')}</H>
         <Field value={kcal} onChangeText={setKcal} suffix="kcal" keyboardType="number-pad" />
-        <Button kind="soft" icon="calculator-outline" title="Recalculate from my profile" onPress={recalc} />
+        <Button kind="soft" icon="calculator-outline" title={tr('goals.recalc')} onPress={recalc} />
       </Card>
       <Card style={{ gap: 6 }}>
-        <H right={<Sub>Total {p.protein + p.carbs + p.fat}%</Sub>}>Macros</H>
-        <MS k="protein" label="Protein" /><MS k="carbs" label="Carbs" /><MS k="fat" label="Fat" />
+        <H right={<Sub>{tr('goals.total', { n: p.protein + p.carbs + p.fat })}</Sub>}>{tr('goals.macros')}</H>
+        <MS k="protein" label={tr('common.protein')} /><MS k="carbs" label={tr('common.carbs')} /><MS k="fat" label={tr('common.fat')} />
+      </Card>
+      <Card style={{ gap: 12 }}>
+        <H>{tr('goals.steps')}</H>
+        <Field label={tr('goals.stepGoal')} value={steps} onChangeText={setSteps} keyboardType="number-pad" />
       </Card>
     </Screen>
   );

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { loc, useT } from '../i18n';
 import { Button, Card, Chip, ErrorText, Field, H, Screen, Segmented, Sub } from '../components/ui';
 import {
   Activity, GoalType, Sex, Units, ageFromBirthdate, bmr, calorieGoal, dateKey, defaultWater, lenIn, lenUnit, macroGrams,
@@ -11,17 +12,18 @@ import { useSession } from '../lib/session';
 import { num } from '../lib/util';
 import { useTheme } from '../theme';
 
-const ACT: { key: Activity; label: string; sub: string }[] = [
-  { key: 'sedentary', label: 'Mostly seated', sub: 'Desk job, little exercise' },
-  { key: 'light', label: 'Lightly active', sub: 'Exercise 1-3 days a week' },
-  { key: 'moderate', label: 'Moderately active', sub: 'Exercise 3-5 days a week' },
-  { key: 'active', label: 'Very active', sub: 'Hard exercise 6-7 days a week' },
-  { key: 'very_active', label: 'Athlete', sub: 'Physical job plus daily training' },
+const ACT: { key: Activity; label: Parameters<ReturnType<typeof useT>>[0]; sub: Parameters<ReturnType<typeof useT>>[0] }[] = [
+  { key: 'sedentary', label: 'onb.seated', sub: 'onb.seatedSub' },
+  { key: 'light', label: 'onb.light', sub: 'onb.lightSub' },
+  { key: 'moderate', label: 'onb.moderate', sub: 'onb.moderateSub' },
+  { key: 'active', label: 'onb.active', sub: 'onb.activeSub' },
+  { key: 'very_active', label: 'onb.athlete', sub: 'onb.athleteSub' },
 ];
 const PACES = [0.25, 0.5, 0.75, 1];
 
 export default function Onboarding() {
   const t = useTheme();
+  const tr = useT();
   const { user, refresh } = useSession();
   const [step, setStep] = useState(0);
   const [units, setUnits] = useState<Units>('metric');
@@ -75,15 +77,15 @@ export default function Onboarding() {
     </Card>
   );
 
-  const titles = ['Welcome', 'About you', 'Body', 'Activity', 'Your goal', 'Target', 'Your plan'];
+  const titles = [tr('onb.welcome'), tr('onb.aboutYou'), tr('onb.body'), tr('onb.activity'), tr('onb.yourGoal'), tr('onb.target'), tr('onb.plan')];
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }}>
       <Screen footer={
         <View style={{ gap: 10 }}>
           <ErrorText>{err}</ErrorText>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {step > 0 ? <Button kind="soft" title="Back" onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
-            <Button title={step === last ? 'Start tracking' : 'Continue'} disabled={!valid || (step === last && !plan)} loading={busy} style={{ flex: 2 }}
+            {step > 0 ? <Button kind="soft" title={tr('common.back')} onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
+            <Button title={step === last ? tr('onb.start') : tr('common.continue')} disabled={!valid || (step === last && !plan)} loading={busy} style={{ flex: 2 }}
               onPress={() => (step === last ? finish() : setStep(step + (step === 4 && goal === 'maintain' ? 2 : 1)))} />
           </View>
         </View>
@@ -95,61 +97,61 @@ export default function Onboarding() {
 
         {step === 0 ? (
           <>
-            <Sub>A few quick questions let Morsel set a daily calorie target that fits you. You can change everything later.</Sub>
-            <H>Units</H>
+            <Sub>{tr('onb.intro')}</Sub>
+            <H>{tr('onb.units')}</H>
             <Segmented value={units} onChange={setUnits} options={[{ key: 'metric', label: 'kg / cm' }, { key: 'imperial', label: 'lb / in' }]} />
           </>
         ) : null}
         {step === 1 ? (
           <>
-            <Segmented value={sex} onChange={setSex} options={[{ key: 'female', label: 'Female' }, { key: 'male', label: 'Male' }]} />
-            <Field label="Birthdate (YYYY-MM-DD)" value={birth} onChangeText={setBirth} keyboardType="numbers-and-punctuation" />
-            <Sub>Sex and age are used in the energy formula only.</Sub>
+            <Segmented value={sex} onChange={setSex} options={[{ key: 'female', label: tr('onb.female') }, { key: 'male', label: tr('onb.male') }]} />
+            <Field label={tr('onb.birth')} value={birth} onChangeText={setBirth} keyboardType="numbers-and-punctuation" />
+            <Sub>{tr('onb.sexNote')}</Sub>
           </>
         ) : null}
         {step === 2 ? (
           <>
-            <Field label="Height" suffix={lenUnit(units)} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
-            <Field label="Current weight" suffix={weightUnit(units)} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
+            <Field label={tr('onb.height')} suffix={lenUnit(units)} value={height} onChangeText={setHeight} keyboardType="decimal-pad" />
+            <Field label={tr('onb.curWeight')} suffix={weightUnit(units)} value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
           </>
         ) : null}
-        {step === 3 ? ACT.map((a) => <Opt key={a.key} on={activity === a.key} label={a.label} sub={a.sub} onPress={() => setActivity(a.key)} />) : null}
+        {step === 3 ? ACT.map((a) => <Opt key={a.key} on={activity === a.key} label={tr(a.label)} sub={tr(a.sub)} onPress={() => setActivity(a.key)} />) : null}
         {step === 4 ? (
           <>
-            <Opt on={goal === 'lose'} label="Lose weight" onPress={() => setGoal('lose')} />
-            <Opt on={goal === 'maintain'} label="Maintain weight" onPress={() => setGoal('maintain')} />
-            <Opt on={goal === 'gain'} label="Gain weight" onPress={() => setGoal('gain')} />
+            <Opt on={goal === 'lose'} label={tr('onb.lose')} onPress={() => setGoal('lose')} />
+            <Opt on={goal === 'maintain'} label={tr('onb.maintain')} onPress={() => setGoal('maintain')} />
+            <Opt on={goal === 'gain'} label={tr('onb.gain')} onPress={() => setGoal('gain')} />
           </>
         ) : null}
         {step === 5 ? (
           <>
-            <Field label="Goal weight" suffix={weightUnit(units)} value={goalW} onChangeText={setGoalW} keyboardType="decimal-pad" />
-            {!validGoal && goalW ? <ErrorText>{goal === 'lose' ? 'Goal weight should be lower than your current weight' : 'Goal weight should be higher than your current weight'}</ErrorText> : null}
-            <H>Pace per week</H>
+            <Field label={tr('onb.goalWeight')} suffix={weightUnit(units)} value={goalW} onChangeText={setGoalW} keyboardType="decimal-pad" />
+            {!validGoal && goalW ? <ErrorText>{goal === 'lose' ? tr('onb.goalLower') : tr('onb.goalHigher')}</ErrorText> : null}
+            <H>{tr('onb.pace')}</H>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {PACES.map((p) => <Chip key={p} active={pace === p} label={`${units === 'imperial' ? (p * 2.2046).toFixed(1) : p} ${weightUnit(units)}`} onPress={() => setPace(p)} />)}
             </View>
-            <Sub>A gentle pace of 0.25 to 0.75 kg per week is easier to sustain.</Sub>
+            <Sub>{tr('onb.paceNote')}</Sub>
           </>
         ) : null}
         {step === 6 && plan ? (
           <>
             <Card style={{ alignItems: 'center', gap: 4 }}>
-              <Sub>Daily calorie target</Sub>
+              <Sub>{tr('onb.dailyTarget')}</Sub>
               <Text style={{ fontSize: 56, fontWeight: '800', color: t.primary }}>{plan.kcal}</Text>
-              <Sub>kcal per day</Sub>
+              <Sub>{tr('onb.kcalDay')}</Sub>
             </Card>
             <Card>
-              <H>Macro split 25 / 50 / 25</H>
+              <H>{tr('onb.split')}</H>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ color: t.mint, fontWeight: '700' }}>Protein {plan.grams.protein} g</Text>
-                <Text style={{ color: t.amber, fontWeight: '700' }}>Carbs {plan.grams.carbs} g</Text>
-                <Text style={{ color: t.violet, fontWeight: '700' }}>Fat {plan.grams.fat} g</Text>
+                <Text style={{ color: t.mint, fontWeight: '700' }}>{tr('common.protein')} {plan.grams.protein} g</Text>
+                <Text style={{ color: t.amber, fontWeight: '700' }}>{tr('common.carbs')} {plan.grams.carbs} g</Text>
+                <Text style={{ color: t.violet, fontWeight: '700' }}>{tr('common.fat')} {plan.grams.fat} g</Text>
               </View>
             </Card>
             <Card>
-              <H>Water</H><Text style={{ color: t.text }}>{defaultWater(kg)} ml a day</Text>
-              {plan.date ? <Sub style={{ marginTop: 8 }}>At this pace you could reach your goal around {plan.date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Estimates are a guide, not a promise.</Sub> : null}
+              <H>{tr('onb.water')}</H><Text style={{ color: t.text }}>{tr('onb.mlDay', { n: defaultWater(kg) })}</Text>
+              {plan.date ? <Sub style={{ marginTop: 8 }}>{tr('onb.eta', { date: plan.date.toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }) })}</Sub> : null}
             </Card>
           </>
         ) : null}

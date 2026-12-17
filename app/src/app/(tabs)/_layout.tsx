@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useT } from '../../i18n';
 import { useTheme } from '../../theme';
 
 const icons = { index: 'book', fasting: 'timer', recipes: 'restaurant', progress: 'stats-chart', profile: 'person' } as const;
 
 export default function TabsLayout() {
   const t = useTheme();
+  const tr = useT();
   return (
     <Tabs
       screenOptions={({ route }) => ({
@@ -20,11 +22,11 @@ export default function TabsLayout() {
         },
       })}
     >
-      <Tabs.Screen name="index" options={{ title: 'Diary' }} />
-      <Tabs.Screen name="fasting" options={{ title: 'Fasting' }} />
-      <Tabs.Screen name="recipes" options={{ title: 'Recipes' }} />
-      <Tabs.Screen name="progress" options={{ title: 'Progress' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="index" options={{ title: tr('tab.diary') }} />
+      <Tabs.Screen name="fasting" options={{ title: tr('tab.fasting') }} />
+      <Tabs.Screen name="recipes" options={{ title: tr('tab.recipes') }} />
+      <Tabs.Screen name="progress" options={{ title: tr('tab.progress') }} />
+      <Tabs.Screen name="profile" options={{ title: tr('tab.profile') }} />
     </Tabs>
   );
 }

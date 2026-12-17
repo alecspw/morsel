@@ -1,16 +1,18 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useT } from '../i18n';
 import { Button, ErrorText, Field, Screen, Sub } from '../components/ui';
 import { lenIn, lenUnit } from '../lib/nutrition';
 import { errMsg, pb, uid } from '../lib/pb';
 import { useSession } from '../lib/session';
 import { num, todayKey } from '../lib/util';
 
-const FIELDS = [['waist_cm', 'Waist'], ['hip_cm', 'Hips'], ['chest_cm', 'Chest'], ['arm_cm', 'Arm'], ['thigh_cm', 'Thigh']] as const;
+const FIELDS = [['waist_cm', 'waist'], ['hip_cm', 'hips'], ['chest_cm', 'chest'], ['arm_cm', 'arm'], ['thigh_cm', 'thigh']] as const;
 
 export default function Measure() {
   const router = useRouter();
+  const tr = useT();
   const { user } = useSession();
   const u = user?.units ?? 'metric';
   const [v, setV] = useState<Record<string, string>>({});
@@ -25,10 +27,10 @@ export default function Measure() {
     } catch (e) { setErr(errMsg(e)); }
   };
   return (
-    <Screen footer={<Button title="Save" onPress={save} disabled={!Object.values(v).some((x) => num(x))} />}>
-      <Sub>Fill in what you measured today; leave the rest blank.</Sub>
-      {FIELDS.map(([k, l]) => <View key={k}><Field label={l} suffix={lenUnit(u)} value={v[k] ?? ''} onChangeText={(x) => setV({ ...v, [k]: x })} keyboardType="decimal-pad" /></View>)}
-      <Field label="Body fat" suffix="%" value={v.fat ?? ''} onChangeText={(x) => setV({ ...v, fat: x })} keyboardType="decimal-pad" />
+    <Screen footer={<Button title={tr('common.save')} onPress={save} disabled={!Object.values(v).some((x) => num(x))} />}>
+      <Sub>{tr('measure.hint')}</Sub>
+      {FIELDS.map(([k, l]) => <View key={k}><Field label={tr(`measure.${l}`)} suffix={lenUnit(u)} value={v[k] ?? ''} onChangeText={(x) => setV({ ...v, [k]: x })} keyboardType="decimal-pad" /></View>)}
+      <Field label={tr('measure.bodyFat')} suffix="%" value={v.fat ?? ''} onChangeText={(x) => setV({ ...v, fat: x })} keyboardType="decimal-pad" />
       <ErrorText>{err}</ErrorText>
     </Screen>
   );

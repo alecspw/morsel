@@ -4,11 +4,14 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { setLang, useT } from '../i18n';
+import { scheduleMealReminders } from '../lib/reminders';
 import { SessionProvider, useSession } from '../lib/session';
 import { useTheme } from '../theme';
 
 function Gate() {
-  const t = useTheme();
+  const th = useTheme();
+  const t = useT();
   const { ready, user } = useSession();
   const seg = useSegments();
   const router = useRouter();
@@ -21,24 +24,35 @@ function Gate() {
     else if (top === 'login' || top === 'onboarding') router.replace('/');
   }, [ready, user, top, router]);
 
-  if (!ready) return <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center' }}><ActivityIndicator color={t.primary} /></View>;
+  useEffect(() => { setLang(user?.language); }, [user?.language]);
+  // Keep this device's local meal notifications in sync with the account setting.
+  const mealSig = JSON.stringify(user?.meal_reminders ?? {});
+  useEffect(() => {
+    if (user && mealSig !== '{}') scheduleMealReminders(JSON.parse(mealSig)).catch(() => {});
+  }, [user, mealSig]);
+
+  if (!ready) return <View style={{ flex: 1, backgroundColor: th.bg, justifyContent: 'center' }}><ActivityIndicator color={th.primary} /></View>;
   const modal = { presentation: 'modal' as const };
   return (
     <>
-      <StatusBar style={t.dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerStyle: { backgroundColor: t.bg }, headerTintColor: t.text, headerShadowVisible: false, contentStyle: { backgroundColor: t.bg }, headerTitleStyle: { fontWeight: '700' } }}>
+      <StatusBar style={th.dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerStyle: { backgroundColor: th.bg }, headerTintColor: th.text, headerShadowVisible: false, contentStyle: { backgroundColor: th.bg }, headerTitleStyle: { fontWeight: '700' } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-        <Stack.Screen name="add-food" options={{ title: 'Add food', ...modal }} />
-        <Stack.Screen name="amount" options={{ title: 'Amount' }} />
-        <Stack.Screen name="exercise" options={{ title: 'Log exercise', ...modal }} />
-        <Stack.Screen name="measure" options={{ title: 'Body measurements', ...modal }} />
-        <Stack.Screen name="goals" options={{ title: 'Goals & macros' }} />
-        <Stack.Screen name="grocery" options={{ title: 'Grocery list' }} />
-        <Stack.Screen name="about" options={{ title: 'About' }} />
-        <Stack.Screen name="recipe/[id]" options={{ title: 'Recipe' }} />
-        <Stack.Screen name="recipe/edit" options={{ title: 'Recipe', ...modal }} />
+        <Stack.Screen name="add-food" options={{ title: t('screen.addFood'), ...modal }} />
+        <Stack.Screen name="amount" options={{ title: t('screen.amount') }} />
+        <Stack.Screen name="exercise" options={{ title: t('screen.exercise'), ...modal }} />
+        <Stack.Screen name="measure" options={{ title: t('screen.measure'), ...modal }} />
+        <Stack.Screen name="goals" options={{ title: t('screen.goals') }} />
+        <Stack.Screen name="grocery" options={{ title: t('screen.grocery') }} />
+        <Stack.Screen name="nutrients" options={{ title: t('screen.nutrients') }} />
+        <Stack.Screen name="planner" options={{ title: t('screen.planner') }} />
+        <Stack.Screen name="plan-add" options={{ title: t('screen.planAdd'), ...modal }} />
+        <Stack.Screen name="saved-meals" options={{ title: t('screen.savedMeals') }} />
+        <Stack.Screen name="about" options={{ title: t('screen.about') }} />
+        <Stack.Screen name="recipe/[id]" options={{ title: t('screen.recipe') }} />
+        <Stack.Screen name="recipe/edit" options={{ title: t('screen.recipe'), ...modal }} />
       </Stack>
     </>
   );

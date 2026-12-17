@@ -2,6 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, View } from 'react-native';
+import { useT } from '../../i18n';
 import { Button, Card, ErrorText, Field, H, IconBtn, Screen, Sub } from '../../components/ui';
 import { filePart, recipeImage, sumIngredients } from '../../lib/api';
 import { errMsg, pb, uid } from '../../lib/pb';
@@ -12,6 +13,7 @@ type Ing = { name: string; g: string; kcal: string; p: string; c: string; f: str
 const blank = (): Ing => ({ name: '', g: '', kcal: '', p: '', c: '', f: '' });
 
 export default function RecipeEdit() {
+  const tr = useT();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -64,37 +66,37 @@ export default function RecipeEdit() {
   };
 
   return (
-    <Screen footer={<><ErrorText>{err}</ErrorText><Button title={id ? 'Save recipe' : 'Create recipe'} onPress={save} loading={busy} disabled={!name.trim() || !ings.some((i) => i.name.trim())} /></>}>
+    <Screen footer={<><ErrorText>{err}</ErrorText><Button title={id ? tr('recipeEdit.save') : tr('recipeEdit.create')} onPress={save} loading={busy} disabled={!name.trim() || !ings.some((i) => i.name.trim())} /></>}>
       {img ? <Image source={{ uri: img }} style={{ height: 180, borderRadius: 16 }} /> : null}
-      <Button kind="soft" icon="image-outline" title={img ? 'Change photo' : 'Add photo'} onPress={pickImg} />
-      <Field label="Name" value={name} onChangeText={setName} autoCapitalize="sentences" />
-      <Field label="Description" value={desc} onChangeText={setDesc} multiline autoCapitalize="sentences" />
+      <Button kind="soft" icon="image-outline" title={img ? tr('recipeEdit.changePhoto') : tr('recipeEdit.addPhoto')} onPress={pickImg} />
+      <Field label={tr('recipeEdit.name')} value={name} onChangeText={setName} autoCapitalize="sentences" />
+      <Field label={tr('recipeEdit.description')} value={desc} onChangeText={setDesc} multiline autoCapitalize="sentences" />
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Field label="Servings" value={servings} onChangeText={setServings} keyboardType="number-pad" />
-        <Field label="Prep" suffix="min" value={prep} onChangeText={setPrep} keyboardType="number-pad" />
+        <Field label={tr('recipeEdit.servings')} value={servings} onChangeText={setServings} keyboardType="number-pad" />
+        <Field label={tr('recipeEdit.prep')} suffix="min" value={prep} onChangeText={setPrep} keyboardType="number-pad" />
       </View>
-      <Field label="Tags (comma separated)" value={tags} onChangeText={setTags} placeholder="vegetarian, quick" />
-      <H>Ingredients (totals for the whole recipe)</H>
+      <Field label={tr('recipeEdit.tags')} value={tags} onChangeText={setTags} placeholder={tr('recipeEdit.tagsPh')} />
+      <H>{tr('recipeEdit.ingredients')}</H>
       {ings.map((x, i) => (
         <Card key={i} style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-            <Field label="Ingredient" value={x.name} onChangeText={(v) => upd(i, 'name', v)} autoCapitalize="sentences" />
+            <Field label={tr('recipeEdit.ingredient')} value={x.name} onChangeText={(v) => upd(i, 'name', v)} autoCapitalize="sentences" />
             {ings.length > 1 ? <IconBtn icon="trash-outline" onPress={() => setIngs(ings.filter((_, j) => j !== i))} /> : null}
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Field label="Grams" value={x.g} onChangeText={(v) => upd(i, 'g', v)} keyboardType="decimal-pad" />
-            <Field label="kcal" value={x.kcal} onChangeText={(v) => upd(i, 'kcal', v)} keyboardType="decimal-pad" />
+            <Field label={tr('recipeEdit.grams')} value={x.g} onChangeText={(v) => upd(i, 'g', v)} keyboardType="decimal-pad" />
+            <Field label={tr('common.kcal')} value={x.kcal} onChangeText={(v) => upd(i, 'kcal', v)} keyboardType="decimal-pad" />
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Field label="Protein" value={x.p} onChangeText={(v) => upd(i, 'p', v)} keyboardType="decimal-pad" />
-            <Field label="Carbs" value={x.c} onChangeText={(v) => upd(i, 'c', v)} keyboardType="decimal-pad" />
-            <Field label="Fat" value={x.f} onChangeText={(v) => upd(i, 'f', v)} keyboardType="decimal-pad" />
+            <Field label={tr('common.protein')} value={x.p} onChangeText={(v) => upd(i, 'p', v)} keyboardType="decimal-pad" />
+            <Field label={tr('common.carbs')} value={x.c} onChangeText={(v) => upd(i, 'c', v)} keyboardType="decimal-pad" />
+            <Field label={tr('common.fat')} value={x.f} onChangeText={(v) => upd(i, 'f', v)} keyboardType="decimal-pad" />
           </View>
         </Card>
       ))}
-      <Button kind="soft" icon="add" title="Add ingredient" onPress={() => setIngs([...ings, blank()])} />
-      <Field label="Method (one step per line)" value={steps} onChangeText={setSteps} multiline autoCapitalize="sentences" style={{ minHeight: 120, textAlignVertical: 'top' }} />
-      <Sub>Per-serving nutrition is calculated from the ingredients and servings.</Sub>
+      <Button kind="soft" icon="add" title={tr('recipeEdit.addIngredient')} onPress={() => setIngs([...ings, blank()])} />
+      <Field label={tr('recipeEdit.method')} value={steps} onChangeText={setSteps} multiline autoCapitalize="sentences" style={{ minHeight: 120, textAlignVertical: 'top' }} />
+      <Sub>{tr('recipeEdit.note')}</Sub>
     </Screen>
   );
 }

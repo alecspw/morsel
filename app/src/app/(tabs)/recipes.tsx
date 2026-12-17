@@ -3,20 +3,20 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { Card, Chip, ChipRow, Empty, Field, IconBtn, Screen, Spinner, Sub, Title } from '../../components/ui';
-import { favorites, recipeImage } from '../../lib/api';
-import { pb, uid } from '../../lib/pb';
-import type { Recipe } from '../../lib/types';
+import { useT } from '../../i18n';
+import { favorites, recipeImage, recipesList } from '../../lib/api';
 import { useLoad } from '../../lib/util';
 import { useTheme } from '../../theme';
 
-const KCAL = [['Any', 0], ['< 300', 300], ['< 500', 500], ['< 700', 700]] as const;
+const KCAL = [0, 300, 500, 700] as const;
 
 export default function Recipes() {
   const t = useTheme();
+  const tr = useT();
   const router = useRouter();
   const { data, loading } = useLoad(async () => {
     const [recipes, favs] = await Promise.all([
-      pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' }),
+      recipesList(),
       favorites().catch(() => []),
     ]);
     return { recipes, fav: new Set(favs.map((f) => f.recipe).filter(Boolean) as string[]) };
@@ -32,11 +32,11 @@ export default function Recipes() {
 
   return (
     <Screen>
-      <Title right={<IconBtn icon="add" color={t.primary} label="New recipe" onPress={() => router.push('/recipe/edit')} />}>Recipes</Title>
-      <Field value={q} onChangeText={setQ} placeholder="Search recipes" />
+      <Title right={<><IconBtn icon="calendar-outline" label={tr('recipes.planner')} onPress={() => router.push('/planner')} /><IconBtn icon="add" color={t.primary} label={tr('recipes.new')} onPress={() => router.push('/recipe/edit')} /></>}>{tr('tab.recipes')}</Title>
+      <Field value={q} onChangeText={setQ} placeholder={tr('recipes.search')} />
       <ChipRow>
-        <Chip label="Favorites" icon="heart" active={onlyFav} onPress={() => setOnlyFav(!onlyFav)} color={t.red} />
-        {KCAL.map(([l, v]) => <Chip key={l} label={l === 'Any' ? 'Any kcal' : l + ' kcal'} active={max === v} onPress={() => setMax(v)} color={t.mint} />)}
+        <Chip label={tr('recipes.favorites')} icon="heart" active={onlyFav} onPress={() => setOnlyFav(!onlyFav)} color={t.red} />
+        {KCAL.map((v) => <Chip key={v} label={v ? tr('recipes.ltKcal', { n: v }) : tr('recipes.anyKcal')} active={max === v} onPress={() => setMax(v)} color={t.mint} />)}
       </ChipRow>
       {tags.length ? <ChipRow>{tags.map((x) => <Chip key={x} label={x} active={tag === x} onPress={() => setTag(tag === x ? '' : x)} color={t.violet} />)}</ChipRow> : null}
       {loading && !data ? <Spinner /> : list.length ? list.map((r) => {
@@ -51,11 +51,11 @@ export default function Recipes() {
                 <Text style={{ flex: 1, color: t.text, fontSize: 17, fontWeight: '700' }}>{r.name}</Text>
                 {data!.fav.has(r.id) ? <Ionicons name="heart" size={18} color={t.red} /> : null}
               </View>
-              <Sub>{Math.round(r.kcal_serving)} kcal  ·  P {Math.round(r.protein_serving)}  C {Math.round(r.carbs_serving)}  F {Math.round(r.fat_serving)}  ·  {r.prep_min} min</Sub>
+              <Sub>{Math.round(r.kcal_serving)} kcal  ·  P {Math.round(r.protein_serving)}  C {Math.round(r.carbs_serving)}  F {Math.round(r.fat_serving)}  ·  {tr('common.minShort', { n: r.prep_min })}</Sub>
             </View>
           </Card>
         );
-      }) : <Empty icon="restaurant-outline" text="No recipes match. Create your own with the plus button." />}
+      }) : <Empty icon="restaurant-outline" text={tr('recipes.noMatch')} />}
     </Screen>
   );
 }

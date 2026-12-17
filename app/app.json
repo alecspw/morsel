@@ -23,7 +23,16 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Morsel",
+      "shortName": "Morsel",
+      "description": "Self-hosted nutrition, fasting and meal planning.",
+      "themeColor": "#FF6B4A",
+      "backgroundColor": "#FF6B4A",
+      "display": "standalone",
+      "orientation": "portrait",
+      "startUrl": "/",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",
@@ -47,7 +56,14 @@
           "photosPermission": "Morsel lets you pick meal and recipe photos."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Morsel reads your step count to show daily activity."
+        }
+      ],
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true,

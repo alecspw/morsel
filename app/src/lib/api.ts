@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { addDays, dateKey } from './nutrition';
 import { pb, uid } from './pb';
-import type { Entry, Exercise, Food, Grocery, Ingredient, Meal, Recipe } from './types';
+import type { ActivityLog, Entry, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
 
 const range = (from: string, to: string) => pb.filter('date >= {:a} && date <= {:b}', { a: from, b: to });
 const mine = () => pb.filter('user = {:u}', { u: uid() });
@@ -10,15 +10,16 @@ export const day = (r: { date: string }) => r.date.slice(0, 10);
 // ---- diary
 export async function dayData(date: string) {
   const f = `${mine()} && ${range(date, date)}`;
-  const [entries, water, exercises] = await Promise.all([
+  const [entries, water, exercises, activity] = await Promise.all([
     pb.collection('diary_entries').getFullList<Entry>({ filter: f, sort: 'created' }),
     pb.collection('water_logs').getFullList<{ id: string; ml: number }>({ filter: f, sort: 'created' }),
     pb.collection('exercises').getFullList<Exercise>({ filter: f, sort: 'created' }),
+    pb.collection('activity').getFirstListItem<ActivityLog>(f).catch(() => null), // missing on older servers or not logged yet
   ]);
-  return { entries, water, exercises };
+  return { entries, water, exercises, activity };
 }
 
-export async function addEntry(e: { date: string; meal: Meal; food?: string; recipe?: string; name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number }) {
+export async function addEntry(e: { date: string; meal: Meal; food?: string; recipe?: string; name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number; sugar?: number; fiber?: number; satfat?: number; salt?: number }) {
   return pb.collection('diary_entries').create<Entry>({ ...e, user: uid(), food: e.food || '', recipe: e.recipe || '' });
 }
 
@@ -137,6 +138,7 @@ export async function aiEstimate(body: { text?: string; image_base64?: string; m
 }
 
 // ---- recipes
+export const recipesList = () => pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' });
 export const recipeImage = (r: Recipe) => (r.image ? pb.files.getURL(r, r.image, { thumb: '600x400' }) : undefined);
 
 export const sumIngredients = (ing: Ingredient[], servings: number) => {
@@ -150,6 +152,9 @@ export async function filePart(uri: string, name = 'photo.jpg', type = 'image/jp
   if (Platform.OS === 'web') return await (await fetch(uri)).blob();
   return { uri, name, type } as unknown as Blob; // React Native FormData accepts this shape
 }
+
+// ---- insights
+export const weeklyInsights = (from: string, to: string) => pb.send<Insights>('/api/morsel/ai/insights', { method: 'POST', body: { from, to } });
 
 // ---- grocery
 export async function addGrocery(items: { name: string; quantity: string; recipe?: string }[]) {

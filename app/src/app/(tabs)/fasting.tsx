@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Ring } from '../../components/charts';
+import { loc, useT } from '../../i18n';
 import { Button, Card, Chip, ChipRow, Divider, Empty, ErrorText, Field, H, Row, Screen, Sub, Title } from '../../components/ui';
 import { fmtDuration } from '../../lib/nutrition';
 import { errMsg, pb, uid } from '../../lib/pb';
@@ -12,16 +13,12 @@ import { space, useTheme } from '../../theme';
 
 const PLANS = [['12:12', 12], ['14:10', 14], ['16:8', 16], ['18:6', 18], ['20:4', 20], ['23:1', 23]] as const;
 const STAGES = [
-  { from: 0, title: 'Fed state', text: 'Your body is working through the most recent meal.' },
-  { from: 4, title: 'Settling', text: 'Digestion winds down and energy use steadies.' },
-  { from: 8, title: 'Fuel switching', text: 'The body leans more on stored energy between meals.' },
-  { from: 12, title: 'Extended window', text: 'Many people notice hunger comes in waves and passes.' },
-  { from: 16, title: 'Deeper fast', text: 'A longer stretch without food; stay hydrated and listen to how you feel.' },
-  { from: 24, title: 'Extended fast', text: 'Beyond a full day. Consider checking in with a professional before going further.' },
-];
+  { from: 0, id: 'fed' }, { from: 4, id: 'settling' }, { from: 8, id: 'switch' }, { from: 12, id: 'extended' }, { from: 16, id: 'deeper' }, { from: 24, id: 'long' },
+] as const;
 
 export default function Fasting() {
   const t = useTheme();
+  const tr = useT();
   const { user, refresh } = useSession();
   const { data, reload } = useLoad(() => pb.collection('fasts').getFullList<Fast>({ filter: pb.filter('user = {:u}', { u: uid() }), sort: '-start', batch: 200 }));
   const [now, setNow] = useState(Date.now());
@@ -50,7 +47,7 @@ export default function Fasting() {
     await scheduleFastReminder(new Date(s.getTime() + active!.target_hours * 3600_000));
     reload();
   };
-  const del = (f: Fast) => confirm('Delete fast', 'Remove this entry from your history?', async () => { await pb.collection('fasts').delete(f.id); reload(); });
+  const del = (f: Fast) => confirm(tr('fasting.deleteTitle'), tr('fasting.deleteMsg'), async () => { await pb.collection('fasts').delete(f.id); reload(); });
 
   const elapsedMs = active ? now - new Date(active.start).getTime() : 0;
   const targetMs = (active?.target_hours ?? target) * 3600_000;
@@ -60,49 +57,49 @@ export default function Fasting() {
 
   return (
     <Screen>
-      <Title>Fasting</Title>
+      <Title>{tr('tab.fasting')}</Title>
       <Card style={{ alignItems: 'center', gap: space.lg }}>
         <Ring size={250} stroke={20} progress={active ? elapsedMs / targetMs : 0} color={elapsedMs >= targetMs && active ? t.mint : t.primary}>
           {active ? (
             <>
-              <Sub>{elapsedMs >= targetMs ? 'Goal reached' : 'Elapsed'}</Sub>
+              <Sub>{elapsedMs >= targetMs ? tr('fasting.goalReached') : tr('fasting.elapsed')}</Sub>
               <Text style={{ fontSize: 42, fontWeight: '800', color: t.text, fontVariant: ['tabular-nums'] }}>{fmtDuration(elapsedMs)}</Text>
-              <Sub>{elapsedMs >= targetMs ? `+${fmtDuration(elapsedMs - targetMs)} over` : `${fmtDuration(targetMs - elapsedMs)} to go`}</Sub>
+              <Sub>{elapsedMs >= targetMs ? tr('fasting.over', { t: fmtDuration(elapsedMs - targetMs) }) : tr('fasting.toGo', { t: fmtDuration(targetMs - elapsedMs) })}</Sub>
             </>
           ) : (
             <>
               <Text style={{ fontSize: 44, fontWeight: '800', color: t.text }}>{target}h</Text>
-              <Sub>{plan === 'custom' ? 'Custom fast' : `${plan} plan`}</Sub>
+              <Sub>{plan === 'custom' ? tr('fasting.customFast') : tr('fasting.planName', { plan })}</Sub>
             </>
           )}
         </Ring>
         {active ? (
           <>
-            <Sub>Started {new Date(active.start).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}  ·  Target {active.target_hours} h</Sub>
+            <Sub>{tr('fasting.started', { when: new Date(active.start).toLocaleString(loc(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }), h: active.target_hours })}</Sub>
             <ChipRow>
-              <Chip label="Start -1 h" onPress={() => shift(-60)} /><Chip label="-15 min" onPress={() => shift(-15)} /><Chip label="+15 min" onPress={() => shift(15)} /><Chip label="+1 h" onPress={() => shift(60)} />
+              <Chip label={tr('fasting.startMinus1h')} onPress={() => shift(-60)} /><Chip label={tr('fasting.minus15')} onPress={() => shift(-15)} /><Chip label={tr('fasting.plus15')} onPress={() => shift(15)} /><Chip label={tr('fasting.plus1h')} onPress={() => shift(60)} />
             </ChipRow>
-            <Button kind="soft" title="End fast" icon="stop-circle-outline" onPress={stop} style={{ alignSelf: 'stretch' }} />
+            <Button kind="soft" title={tr('fasting.end')} icon="stop-circle-outline" onPress={stop} style={{ alignSelf: 'stretch' }} />
           </>
-        ) : <Button title="Start fasting" icon="play" onPress={start} style={{ alignSelf: 'stretch' }} />}
+        ) : <Button title={tr('fasting.start')} icon="play" onPress={start} style={{ alignSelf: 'stretch' }} />}
         <ErrorText>{err}</ErrorText>
       </Card>
 
       {!active ? (
         <Card>
-          <H>Plan</H>
+          <H>{tr('fasting.plan')}</H>
           <ChipRow>
-            {PLANS.map(([k]) => <Chip key={k} label={k === '23:1' ? 'OMAD 23:1' : k} active={plan === k} onPress={() => choose(k)} />)}
+            {PLANS.map(([k]) => <Chip key={k} label={k === '23:1' ? tr('fasting.omad') : k} active={plan === k} onPress={() => choose(k)} />)}
             <Chip label="5:2" active={plan === '5:2'} onPress={() => choose('5:2')} />
-            <Chip label="Custom" active={plan === 'custom'} onPress={() => choose('custom')} />
+            <Chip label={tr('fasting.custom')} active={plan === 'custom'} onPress={() => choose('custom')} />
           </ChipRow>
-          {plan === 'custom' ? <View style={{ marginTop: space.md }}><Field label="Fasting hours" suffix="h" value={custom} onChangeText={setCustom} keyboardType="decimal-pad" /></View> : null}
-          {plan === '5:2' ? <Sub style={{ marginTop: space.md }}>5:2 means eating normally on five days and keeping two non-consecutive days light (many people aim for roughly a quarter of usual calories). Use the diary to log those days; fasting windows here run 24 hours.</Sub> : null}
+          {plan === 'custom' ? <View style={{ marginTop: space.md }}><Field label={tr('fasting.hours')} suffix="h" value={custom} onChangeText={setCustom} keyboardType="decimal-pad" /></View> : null}
+          {plan === '5:2' ? <Sub style={{ marginTop: space.md }}>{tr('fasting.fiveTwo')}</Sub> : null}
         </Card>
       ) : null}
 
       <Card>
-        <H>What your body is doing</H>
+        <H>{tr('fasting.body')}</H>
         {STAGES.map((s, i) => {
           const on = active && hours >= s.from && (i === STAGES.length - 1 || hours < STAGES[i + 1].from);
           const past = active && hours >= (STAGES[i + 1]?.from ?? Infinity);
@@ -113,29 +110,29 @@ export default function Fasting() {
                 {i < STAGES.length - 1 ? <View style={{ width: 2, flex: 1, backgroundColor: t.track, minHeight: 28 }} /> : null}
               </View>
               <View style={{ flex: 1, paddingBottom: 14 }}>
-                <Text style={{ color: t.text, fontWeight: '700' }}>{s.from}h  {s.title}</Text>
-                <Sub>{s.text}</Sub>
+                <Text style={{ color: t.text, fontWeight: '700' }}>{tr('fasting.stage', { h: s.from, title: tr(`fasting.${s.id}Title` as never) })}</Text>
+                <Sub>{tr(`fasting.${s.id}Text` as never)}</Sub>
               </View>
             </View>
           );
         })}
-        <Sub>General information only, not medical advice. Skip fasting if you are pregnant, underweight, have a history of disordered eating, or take medication that needs food.</Sub>
-        {active ? <Text style={{ color: t.primary, fontWeight: '700', marginTop: 8 }}>Now: {stage.title}</Text> : null}
+        <Sub>{tr('fasting.disclaimer')}</Sub>
+        {active ? <Text style={{ color: t.primary, fontWeight: '700', marginTop: 8 }}>{tr('fasting.now', { stage: tr(`fasting.${stage.id}Title` as never) })}</Text> : null}
       </Card>
 
       <Card>
-        <H>History</H>
+        <H>{tr('fasting.history')}</H>
         {done.length ? done.slice(0, 20).map((f, i) => {
           const h = (new Date(f.end!).getTime() - new Date(f.start).getTime()) / 3600_000;
           return (
             <View key={f.id}>
               {i ? <Divider /> : null}
               <Row icon={h >= f.target_hours ? 'checkmark-circle' : 'time'} color={h >= f.target_hours ? t.mint : t.amber}
-                title={`${h.toFixed(1)} h of ${f.target_hours} h`} sub={new Date(f.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                title={tr('fasting.hOfH', { h: h.toFixed(1), target: f.target_hours })} sub={new Date(f.start).toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' })}
                 onPress={() => del(f)} />
             </View>
           );
-        }) : <Empty icon="timer-outline" text="Completed fasts appear here." />}
+        }) : <Empty icon="timer-outline" text={tr('fasting.historyEmpty')} />}
       </Card>
     </Screen>
   );

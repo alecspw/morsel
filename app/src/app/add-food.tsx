@@ -4,28 +4,32 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { Button, Card, Chip, ChipRow, Empty, ErrorText, Field, Row, Screen, Segmented, Spinner, Sub } from '../components/ui';
+import { Button, Card, Chip, ChipRow, Empty, ErrorText, Field, Row, Screen, Segmented, Spinner, Stepper, Sub } from '../components/ui';
+import { useT } from '../i18n';
+import { logSavedMeal, savedMeals } from '../lib/diary';
 import { addEntry, aiEstimate, ensureFood, favorites, lookupBarcode, recentFoods, searchFoods } from '../lib/api';
 import { errMsg, health } from '../lib/pb';
-import { MEALS, type Food, type Ingredient, type Meal } from '../lib/types';
+import { MEALS, mealLabel, type Food, type Ingredient, type Meal, type SavedMeal } from '../lib/types';
 import { num, todayKey, useLoad } from '../lib/util';
 import { macroColor, space, useTheme } from '../theme';
 
-type Tab = 'search' | 'scan' | 'ai' | 'custom';
+type Tab = 'search' | 'scan' | 'ai' | 'custom' | 'quick';
 
 export default function AddFood() {
+  const tr = useT();
   const p = useLocalSearchParams<{ meal?: Meal; date?: string }>();
   const [meal, setMeal] = useState<Meal>(p.meal ?? 'breakfast');
   const date = p.date || todayKey();
   const [tab, setTab] = useState<Tab>('search');
   return (
     <Screen>
-      <ChipRow>{MEALS.map((m) => <Chip key={m.key} label={m.label} active={meal === m.key} onPress={() => setMeal(m.key)} />)}</ChipRow>
-      <Segmented value={tab} onChange={setTab} options={[{ key: 'search', label: 'Search' }, { key: 'scan', label: 'Scan' }, { key: 'ai', label: 'AI' }, { key: 'custom', label: 'Custom' }]} />
+      <ChipRow>{MEALS.map((m) => <Chip key={m.key} label={mealLabel(m.key)} active={meal === m.key} onPress={() => setMeal(m.key)} />)}</ChipRow>
+      <Segmented value={tab} onChange={setTab} options={[{ key: 'search', label: tr('add.search') }, { key: 'scan', label: tr('add.scan') }, { key: 'ai', label: tr('add.ai') }, { key: 'custom', label: tr('add.custom') }, { key: 'quick', label: tr('add.quick') }]} />
       {tab === 'search' ? <SearchTab meal={meal} date={date} /> : null}
       {tab === 'scan' ? <ScanTab meal={meal} date={date} /> : null}
       {tab === 'ai' ? <AiTab meal={meal} date={date} /> : null}
       {tab === 'custom' ? <CustomTab meal={meal} date={date} /> : null}
+      {tab === 'quick' ? <QuickTab meal={meal} date={date} /> : null}
     </Screen>
   );
 }
@@ -42,13 +46,14 @@ function FoodRow({ f, onPress }: { f: Food; onPress: () => void }) {
 
 function SearchTab(tp: TP) {
   const t = useTheme();
+  const tr = useT();
   const pick = usePick(tp);
   const router = useRouter();
   const [q, setQ] = useState('');
   const [res, setRes] = useState<Food[] | null>(null);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
-  const [sub, setSub] = useState<'recent' | 'fav'>('recent');
+  const [sub, setSub] = useState<'recent' | 'fav' | 'meals'>('recent');
   const recent = useLoad(recentFoods);
   const fav = useLoad(favorites);
 
@@ -66,30 +71,31 @@ function SearchTab(tp: TP) {
   const pickRecipe = (id: string) => router.push({ pathname: '/recipe/[id]', params: { id } });
   return (
     <>
-      <Field value={q} onChangeText={setQ} placeholder="Search foods and brands" autoCorrect={false} returnKeyType="search" />
+      <Field value={q} onChangeText={setQ} placeholder={tr('add.searchPh')} autoCorrect={false} returnKeyType="search" />
       {q.trim() ? (
         busy && !res ? <Spinner /> : res?.length ? <Card>{res.map((f, i) => <FoodRow key={(f.id ?? f.barcode ?? '') + i} f={f} onPress={() => pick(f)} />)}</Card>
-          : <Empty icon="search-outline" text="Nothing found. Try another spelling or create a custom food." />
+          : <Empty icon="search-outline" text={tr('add.nothing')} />
       ) : (
         <>
-          <ChipRow><Chip label="Recent" active={sub === 'recent'} icon="time-outline" onPress={() => setSub('recent')} /><Chip label="Favorites" active={sub === 'fav'} icon="heart-outline" onPress={() => setSub('fav')} /></ChipRow>
+          <ChipRow><Chip label={tr('add.recent')} active={sub === 'recent'} icon="time-outline" onPress={() => setSub('recent')} /><Chip label={tr('add.favorites')} active={sub === 'fav'} icon="heart-outline" onPress={() => setSub('fav')} /><Chip label={tr('add.meals')} active={sub === 'meals'} icon="bookmark-outline" onPress={() => setSub('meals')} /></ChipRow>
           {sub === 'recent' ? (
-            recent.data?.length ? <Card>{recent.data.map((f, i) => <FoodRow key={i} f={f} onPress={() => pick(f)} />)}</Card> : <Empty icon="time-outline" text="Foods you log will show up here." />
-          ) : fav.data?.length ? (
+            recent.data?.length ? <Card>{recent.data.map((f, i) => <FoodRow key={i} f={f} onPress={() => pick(f)} />)}</Card> : <Empty icon="time-outline" text={tr('add.recentEmpty')} />
+          ) : sub === 'meals' ? <MealsSource {...tp} /> : fav.data?.length ? (
             <Card>
               {fav.data.map((x) => x.expand?.food ? <FoodRow key={x.id} f={x.expand.food} onPress={() => pick(x.expand!.food!)} />
-                : x.expand?.recipe ? <Row key={x.id} icon="restaurant-outline" title={x.expand.recipe.name} sub="Recipe" onPress={() => pickRecipe(x.expand!.recipe!.id)} /> : null)}
+                : x.expand?.recipe ? <Row key={x.id} icon="restaurant-outline" title={x.expand.recipe.name} sub={tr('add.recipe')} onPress={() => pickRecipe(x.expand!.recipe!.id)} /> : null)}
             </Card>
-          ) : <Empty icon="heart-outline" text="Tap the heart on a food or recipe to keep it here." />}
+          ) : <Empty icon="heart-outline" text={tr('add.favEmpty')} />}
         </>
       )}
-      <Text style={{ color: t.sub, fontSize: 12 }}>Packaged-food results come from the Open Food Facts community database.</Text>
+      <Text style={{ color: t.sub, fontSize: 12 }}>{tr('add.offNote')}</Text>
     </>
   );
 }
 
 function ScanTab(tp: TP) {
   const t = useTheme();
+  const tr = useT();
   const pick = usePick(tp);
   const [perm, ask] = useCameraPermissions();
   const [code, setCode] = useState('');
@@ -102,7 +108,7 @@ function ScanTab(tp: TP) {
     setBusy(true); setMsg('');
     try {
       const f = await lookupBarcode(c);
-      if (f) pick(f); else setMsg(`No product found for ${c}. You can add it as a custom food.`);
+      if (f) pick(f); else setMsg(tr('add.noProduct', { code: c }));
     } catch (e) { setMsg(errMsg(e)); } finally { setBusy(false); }
   };
   return (
@@ -117,16 +123,16 @@ function ScanTab(tp: TP) {
       ) : (
         <Card style={{ alignItems: 'center', gap: 10 }}>
           <Ionicons name="barcode-outline" size={40} color={t.sub} />
-          <Sub style={{ textAlign: 'center' }}>Allow camera access to scan product barcodes, or type the number below.</Sub>
-          <Button title="Enable camera" kind="soft" onPress={ask} />
+          <Sub style={{ textAlign: 'center' }}>{tr('add.cameraHelp')}</Sub>
+          <Button title={tr('add.enableCamera')} kind="soft" onPress={ask} />
         </Card>
       )}
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
-        <Field label="Barcode number" value={code} onChangeText={setCode} keyboardType="number-pad" />
-        <Button title="Look up" onPress={() => find(code)} loading={busy} disabled={code.length < 6} />
+        <Field label={tr('add.barcode')} value={code} onChangeText={setCode} keyboardType="number-pad" />
+        <Button title={tr('add.lookUp')} onPress={() => find(code)} loading={busy} disabled={code.length < 6} />
       </View>
       {msg ? <ErrorText>{msg}</ErrorText> : null}
-      {last.current && !busy ? <Button kind="ghost" title="Scan again" onPress={() => { last.current = ''; setMsg(''); }} /> : null}
+      {last.current && !busy ? <Button kind="ghost" title={tr('add.scanAgain')} onPress={() => { last.current = ''; setMsg(''); }} /> : null}
     </>
   );
 }
@@ -136,6 +142,7 @@ const toDraft = (i: Ingredient): Draft => ({ name: i.name, amount_g: String(i.am
 
 function AiTab({ meal, date }: TP) {
   const t = useTheme();
+  const tr = useT();
   const router = useRouter();
   const [ai, setAi] = useState<boolean | null>(null);
   const [text, setText] = useState('');
@@ -155,10 +162,10 @@ function AiTab({ meal, date }: TP) {
     setBusy(true); setErr('');
     try {
       const r = await aiEstimate(img ? { image_base64: img.b64, mime: img.mime, text: text || undefined } : { text });
-      if (!r.length) setErr('Nothing recognised. Try describing the meal in more detail.');
+      if (!r.length) setErr(tr('add.aiNothing'));
       setItems(r.map(toDraft));
     } catch (e) {
-      setErr((e as { status?: number }).status === 503 ? 'AI estimates are not configured on this server.' : errMsg(e));
+      setErr((e as { status?: number }).status === 503 ? tr('add.aiNotConfigured') : errMsg(e));
     } finally { setBusy(false); }
   };
   const upd = (i: number, k: keyof Draft, v: string) => setItems((a) => a!.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -175,11 +182,11 @@ function AiTab({ meal, date }: TP) {
     } catch (e) { setErr(errMsg(e)); setBusy(false); }
   };
 
-  if (ai === false) return <Empty icon="sparkles-outline" text="AI meal estimates are not enabled on this server. The server admin can switch them on in its configuration." />;
+  if (ai === false) return <Empty icon="sparkles-outline" text={tr('add.aiOff')} />;
   if (items) {
     return (
       <>
-        <Sub>Review and correct the estimates before adding. They are approximate.</Sub>
+        <Sub>{tr('add.aiReview')}</Sub>
         {items.map((d, i) => (
           <Card key={i} style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -187,38 +194,39 @@ function AiTab({ meal, date }: TP) {
               <Pressable hitSlop={8} onPress={() => setItems(items.filter((_, j) => j !== i))} style={{ justifyContent: 'center' }}><Ionicons name="trash-outline" size={20} color={t.sub} /></Pressable>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Field label="Grams" value={d.amount_g} onChangeText={(v) => upd(i, 'amount_g', v)} keyboardType="decimal-pad" />
-              <Field label="kcal" value={d.kcal} onChangeText={(v) => upd(i, 'kcal', v)} keyboardType="decimal-pad" />
+              <Field label={tr('add.grams')} value={d.amount_g} onChangeText={(v) => upd(i, 'amount_g', v)} keyboardType="decimal-pad" />
+              <Field label={tr('common.kcal')} value={d.kcal} onChangeText={(v) => upd(i, 'kcal', v)} keyboardType="decimal-pad" />
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Field label="Protein" value={d.protein} onChangeText={(v) => upd(i, 'protein', v)} keyboardType="decimal-pad" />
-              <Field label="Carbs" value={d.carbs} onChangeText={(v) => upd(i, 'carbs', v)} keyboardType="decimal-pad" />
-              <Field label="Fat" value={d.fat} onChangeText={(v) => upd(i, 'fat', v)} keyboardType="decimal-pad" />
+              <Field label={tr('common.protein')} value={d.protein} onChangeText={(v) => upd(i, 'protein', v)} keyboardType="decimal-pad" />
+              <Field label={tr('common.carbs')} value={d.carbs} onChangeText={(v) => upd(i, 'carbs', v)} keyboardType="decimal-pad" />
+              <Field label={tr('common.fat')} value={d.fat} onChangeText={(v) => upd(i, 'fat', v)} keyboardType="decimal-pad" />
             </View>
           </Card>
         ))}
         <ErrorText>{err}</ErrorText>
-        <Button title={`Add ${items.length} item${items.length === 1 ? '' : 's'}`} onPress={addAll} loading={busy} disabled={!items.length} />
-        <Button kind="ghost" title="Start over" onPress={() => setItems(null)} />
+        <Button title={items.length === 1 ? tr('add.addOneItem') : tr('add.addNItems', { n: items.length })} onPress={addAll} loading={busy} disabled={!items.length} />
+        <Button kind="ghost" title={tr('add.startOver')} onPress={() => setItems(null)} />
       </>
     );
   }
   return (
     <>
-      <Field label="Describe your meal" value={text} onChangeText={setText} multiline placeholder="Two scrambled eggs, a slice of sourdough with butter and a small orange juice" autoCapitalize="sentences" style={{ minHeight: 90, textAlignVertical: 'top' }} />
+      <Field label={tr('add.describe')} value={text} onChangeText={setText} multiline placeholder={tr('add.describePh')} autoCapitalize="sentences" style={{ minHeight: 90, textAlignVertical: 'top' }} />
       {img ? <Image source={{ uri: img.uri }} style={{ height: 180, borderRadius: 16 }} /> : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button kind="soft" icon="camera-outline" title="Photo" onPress={() => snap(true)} style={{ flex: 1 }} />
-        <Button kind="soft" icon="images-outline" title="Library" onPress={() => snap(false)} style={{ flex: 1 }} />
+        <Button kind="soft" icon="camera-outline" title={tr('add.photo')} onPress={() => snap(true)} style={{ flex: 1 }} />
+        <Button kind="soft" icon="images-outline" title={tr('add.library')} onPress={() => snap(false)} style={{ flex: 1 }} />
       </View>
       <ErrorText>{err}</ErrorText>
-      <Button icon="sparkles" title="Estimate" onPress={run} loading={busy} disabled={!text.trim() && !img} />
-      <Sub>Photos and descriptions are sent to the AI provider your server admin configured.</Sub>
+      <Button icon="sparkles" title={tr('add.estimate')} onPress={run} loading={busy} disabled={!text.trim() && !img} />
+      <Sub>{tr('add.aiPrivacy')}</Sub>
     </>
   );
 }
 
 function CustomTab(tp: TP) {
+  const tr = useT();
   const pick = usePick(tp);
   const [f, setF] = useState({ name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', sugar: '', fiber: '', satfat: '', salt: '', serving: '', label: '' });
   const [err, setErr] = useState('');
@@ -232,27 +240,94 @@ function CustomTab(tp: TP) {
         sugar_100g: num(f.sugar), fiber_100g: num(f.fiber), satfat_100g: num(f.satfat), salt_100g: num(f.salt), serving_g: num(f.serving) || undefined, serving_label: f.label || undefined, source: 'custom',
       };
       const id = await ensureFood(food);
-      if (!id) throw new Error('Could not save the food on the server');
+      if (!id) throw new Error(tr('add.saveFail'));
       pick({ ...food, id });
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   };
   const row = (a: [string, keyof typeof f, string?][]) => <View style={{ flexDirection: 'row', gap: 10 }}>{a.map(([l, k, u]) => <Field key={k} label={l} suffix={u} value={f[k]} onChangeText={s(k)} keyboardType="decimal-pad" />)}</View>;
   return (
     <>
-      <Field label="Name" value={f.name} onChangeText={s('name')} autoCapitalize="sentences" />
-      <Field label="Brand (optional)" value={f.brand} onChangeText={s('brand')} autoCapitalize="words" />
-      <Sub>Nutrition per 100 g</Sub>
-      {row([['Energy', 'kcal', 'kcal'], ['Protein', 'protein', 'g']])}
-      {row([['Carbs', 'carbs', 'g'], ['Fat', 'fat', 'g']])}
-      {row([['Sugar', 'sugar', 'g'], ['Fiber', 'fiber', 'g']])}
-      {row([['Sat. fat', 'satfat', 'g'], ['Salt', 'salt', 'g']])}
+      <Field label={tr('add.name')} value={f.name} onChangeText={s('name')} autoCapitalize="sentences" />
+      <Field label={tr('add.brand')} value={f.brand} onChangeText={s('brand')} autoCapitalize="words" />
+      <Sub>{tr('add.per100')}</Sub>
+      {row([[tr('add.energy'), 'kcal', 'kcal'], [tr('common.protein'), 'protein', 'g']])}
+      {row([[tr('common.carbs'), 'carbs', 'g'], [tr('common.fat'), 'fat', 'g']])}
+      {row([[tr('add.sugar'), 'sugar', 'g'], [tr('add.fiber'), 'fiber', 'g']])}
+      {row([[tr('add.satfat'), 'satfat', 'g'], [tr('add.salt'), 'salt', 'g']])}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Field label="Serving size" suffix="g" value={f.serving} onChangeText={s('serving')} keyboardType="decimal-pad" />
-        <Field label="Serving name" value={f.label} onChangeText={s('label')} placeholder="1 slice" />
+        <Field label={tr('add.servingSize')} suffix="g" value={f.serving} onChangeText={s('serving')} keyboardType="decimal-pad" />
+        <Field label={tr('add.servingName')} value={f.label} onChangeText={s('label')} placeholder={tr('add.servingPh')} />
       </View>
       <ErrorText>{err}</ErrorText>
-      <Button title="Save and choose amount" onPress={save} loading={busy} disabled={!f.name.trim() || !f.kcal} />
+      <Button title={tr('add.saveChoose')} onPress={save} loading={busy} disabled={!f.name.trim() || !f.kcal} />
       <View style={{ height: space.md }} />
+    </>
+  );
+}
+
+function QuickTab({ meal, date }: TP) {
+  const tr = useT();
+  const router = useRouter();
+  const [f, setF] = useState({ kcal: '', protein: '', carbs: '', fat: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
+  const log = async () => {
+    setBusy(true); setErr('');
+    try {
+      await addEntry({ date, meal, name: tr('add.quickName'), amount_g: 0, kcal: Math.round(num(f.kcal)), protein: num(f.protein), carbs: num(f.carbs), fat: num(f.fat) });
+      router.dismissAll();
+    } catch (e) { setErr(errMsg(e)); setBusy(false); }
+  };
+  return (
+    <>
+      <Sub>{tr('add.quickHint')}</Sub>
+      <Field label={tr('add.quickKcal')} suffix="kcal" value={f.kcal} onChangeText={set('kcal')} keyboardType="decimal-pad" autoFocus />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Field label={tr('common.protein')} suffix="g" value={f.protein} onChangeText={set('protein')} keyboardType="decimal-pad" />
+        <Field label={tr('common.carbs')} suffix="g" value={f.carbs} onChangeText={set('carbs')} keyboardType="decimal-pad" />
+        <Field label={tr('common.fat')} suffix="g" value={f.fat} onChangeText={set('fat')} keyboardType="decimal-pad" />
+      </View>
+      <ErrorText>{err}</ErrorText>
+      <Button title={tr('add.quickLog', { n: Math.round(num(f.kcal)) })} onPress={log} loading={busy} disabled={num(f.kcal) <= 0} />
+    </>
+  );
+}
+
+function MealsSource({ meal, date }: TP) {
+  const t = useTheme();
+  const tr = useT();
+  const router = useRouter();
+  const { data, loading } = useLoad(savedMeals);
+  const [sel, setSel] = useState<SavedMeal | null>(null);
+  const [mult, setMult] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const kcal = (m: SavedMeal) => Math.round(m.items.reduce((a, i) => a + i.kcal, 0));
+  const add = async () => {
+    setBusy(true); setErr('');
+    try { await logSavedMeal(sel!, mult, date, meal); router.dismissAll(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+  };
+  if (loading && !data) return <Spinner />;
+  if (!data?.length) return <Empty icon="bookmark-outline" text={tr('add.mealsEmpty')} />;
+  return (
+    <>
+      <Card>
+        {data.map((m) => (
+          <Row key={m.id} icon={sel?.id === m.id ? 'checkmark-circle' : 'bookmark-outline'} title={m.name} sub={tr('add.mealItems', { n: m.items.length, kcal: kcal(m) })} onPress={() => { setSel(m); setMult(1); }} />
+        ))}
+      </Card>
+      {sel ? (
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ color: t.text, fontWeight: '700' }}>{tr('add.portion')}</Text>
+            <Stepper label={`${mult}x`} onMinus={() => setMult(Math.max(0.5, mult - 0.5))} onPlus={() => setMult(mult + 0.5)} />
+          </View>
+          <Sub>{tr('add.mealItems', { n: sel.items.length, kcal: Math.round(kcal(sel) * mult) })}</Sub>
+          <ErrorText>{err}</ErrorText>
+          <Button title={tr('add.logMeal', { meal: mealLabel(meal) })} onPress={add} loading={busy} />
+        </Card>
+      ) : null}
     </>
   );
 }

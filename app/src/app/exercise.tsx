@@ -1,13 +1,15 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useT } from '../i18n';
 import { Button, Chip, ChipRow, ErrorText, Field, Screen, Sub } from '../components/ui';
 import { errMsg, pb, uid } from '../lib/pb';
 import { num, todayKey } from '../lib/util';
 
-const PRESETS = [['Walking', 4], ['Running', 10], ['Cycling', 7], ['Swimming', 8], ['Strength training', 5], ['Yoga', 3]] as const;
+const PRESETS = [['walking', 4], ['running', 10], ['cycling', 7], ['swimming', 8], ['strength', 5], ['yoga', 3]] as const;
 
 export default function Exercise() {
+  const tr = useT();
   const { date } = useLocalSearchParams<{ date?: string }>();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -22,14 +24,14 @@ export default function Exercise() {
     } catch (e) { setErr(errMsg(e)); }
   };
   return (
-    <Screen footer={<Button title="Save" onPress={save} disabled={!name || !num(min) || !num(kcal)} />}>
-      <ChipRow>{PRESETS.map(([n, k]) => <Chip key={n} label={n} active={name === n} onPress={() => pick(n, k)} />)}</ChipRow>
-      <Field label="Activity" value={name} onChangeText={setName} autoCapitalize="sentences" />
+    <Screen footer={<Button title={tr('common.save')} onPress={save} disabled={!name || !num(min) || !num(kcal)} />}>
+      <ChipRow>{PRESETS.map(([n, k]) => <Chip key={n} label={tr(`exercise.${n}`)} active={name === tr(`exercise.${n}`)} onPress={() => pick(tr(`exercise.${n}`), k)} />)}</ChipRow>
+      <Field label={tr('exercise.activity')} value={name} onChangeText={setName} autoCapitalize="sentences" />
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Field label="Duration" suffix="min" value={min} onChangeText={setMin} keyboardType="number-pad" />
-        <Field label="Energy burned" suffix="kcal" value={kcal} onChangeText={setKcal} keyboardType="number-pad" />
+        <Field label={tr('exercise.duration')} suffix="min" value={min} onChangeText={setMin} keyboardType="number-pad" />
+        <Field label={tr('exercise.burned')} suffix="kcal" value={kcal} onChangeText={setKcal} keyboardType="number-pad" />
       </View>
-      <Sub>Presets give a rough estimate per minute; adjust to what your watch or machine reports.</Sub>
+      <Sub>{tr('exercise.note')}</Sub>
       <ErrorText>{err}</ErrorText>
     </Screen>
   );

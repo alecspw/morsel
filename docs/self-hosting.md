@@ -30,6 +30,10 @@ Mobile OSes expect HTTPS for non-local servers.
 ## AI meal estimates (optional)
 Set `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` in `.env` (any OpenAI-compatible API; image input needs a vision model), then `docker compose up -d`. For fully local AI, uncomment the `ollama` service in `docker-compose.yml` and use `AI_BASE_URL=http://ollama:11434/v1`.
 
+## Closing signup
+Once your accounts exist, stop strangers from registering: set `MORSEL_DISABLE_SIGNUP=true` in `.env` and run `docker compose up -d`. `GET /api/morsel/health` then reports `"signup": false` and public user creation returns 403.
+To add a user afterwards, open `http://localhost:8090/_/`, go to the `users` collection, click **New record**, and enter email and password (superusers are exempt from the block).
+
 ## Backups
 All data is in the `pb_data` volume. Back it up with:
 ```bash

@@ -1,18 +1,22 @@
 import type { RecordModel } from 'pocketbase';
+import { t } from '../i18n';
 import type { Activity, GoalType, Sex, Units } from './nutrition';
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
-export const MEALS: { key: Meal; label: string; icon: string }[] = [
-  { key: 'breakfast', label: 'Breakfast', icon: 'cafe-outline' },
-  { key: 'lunch', label: 'Lunch', icon: 'restaurant-outline' },
-  { key: 'dinner', label: 'Dinner', icon: 'moon-outline' },
-  { key: 'snack', label: 'Snacks', icon: 'nutrition-outline' },
+export const MEALS: { key: Meal; icon: string }[] = [
+  { key: 'breakfast', icon: 'cafe-outline' },
+  { key: 'lunch', icon: 'restaurant-outline' },
+  { key: 'dinner', icon: 'moon-outline' },
+  { key: 'snack', icon: 'nutrition-outline' },
 ];
+export const mealLabel = (k: Meal) => t(`meal.${k}`);
+export type MealReminders = Partial<Record<Meal, string>>;
 
 export interface User extends RecordModel {
   name: string; sex: Sex; birthdate: string; height_cm: number; activity_level: Activity; goal_type: GoalType;
   start_weight_kg: number; goal_weight_kg: number; weekly_rate_kg: number; units: Units; calorie_goal: number;
   protein_pct: number; carbs_pct: number; fat_pct: number; water_goal_ml: number; fasting_plan: string; onboarded: boolean;
+  step_goal?: number; language?: 'en' | 'de' | 'es' | ''; meal_reminders?: MealReminders | null;
 }
 
 export interface Food {
@@ -23,7 +27,7 @@ export interface Food {
 
 export interface Entry extends RecordModel {
   user: string; date: string; meal: Meal; food?: string; recipe?: string; name: string; amount_g: number;
-  kcal: number; protein: number; carbs: number; fat: number;
+  kcal: number; protein: number; carbs: number; fat: number; sugar?: number; fiber?: number; satfat?: number; salt?: number;
 }
 
 export interface Ingredient { name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number }
@@ -36,3 +40,12 @@ export interface Fast extends RecordModel { user: string; start: string; end?: s
 export interface Weight extends RecordModel { date: string; kg: number }
 export interface Exercise extends RecordModel { date: string; name: string; minutes: number; kcal: number }
 export interface Grocery extends RecordModel { name: string; quantity: string; checked: boolean; recipe?: string }
+
+export interface SavedItem { name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number; sugar?: number; fiber?: number; satfat?: number; salt?: number; food?: string }
+export interface SavedMeal extends RecordModel { user: string; name: string; items: SavedItem[] }
+export interface PlanItem extends RecordModel { user: string; date: string; meal: Meal; recipe: string; servings: number; done: boolean; expand?: { recipe?: Recipe } }
+export interface ActivityLog extends RecordModel { user: string; date: string; steps: number; kcal: number; source: 'manual' | 'device' }
+export interface Insights {
+  stats: { days: number; avg_kcal: number; avg_protein: number; avg_carbs: number; avg_fat: number; avg_steps: number; weight_change_kg: number | null; fasts_completed: number };
+  summary: string | null; tips: string[]; ai: boolean;
+}

@@ -24,6 +24,8 @@
 
 **Progress** - weight trend, goal tracking, body measurements, body fat, activity and exercise log.
 
+**Insights and planning** - AI coaching summary over a date range (stats shown even without AI), saved meals, a weekly meal plan from recipes, step/activity tracking, sugar, fiber, saturated fat and salt per entry.
+
 **Water tracking** - daily goal and quick-add.
 
 **Grocery list** - build a shopping list straight from recipes.
@@ -39,6 +41,8 @@
   <img src="docs/screenshots/07-add-food.png" width="200" alt="add food">
   <img src="docs/screenshots/05-progress.png" width="200" alt="progress">
   <img src="docs/screenshots/05-progress-dark.png" width="200" alt="progress dark">
+  <img src="docs/screenshots/10-nutrients.png" width="200" alt="nutrients">
+  <img src="docs/screenshots/11-planner.png" width="200" alt="meal planner">
 </p>
 
 ## Quick start
@@ -62,6 +66,7 @@ Full guide: [docs/self-hosting.md](docs/self-hosting.md). Design overview: [docs
 | `AI_BASE_URL` | empty | OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` or `http://ollama:11434/v1`. Empty disables AI. |
 | `AI_API_KEY` | empty | API key (optional for local models). |
 | `AI_MODEL` | empty | Model name; use a vision-capable model for photos. |
+| `MORSEL_DISABLE_SIGNUP` | `false` | Set `true` to block public signup; only an admin can create users. |
 
 ## Privacy
 

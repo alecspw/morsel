@@ -127,3 +127,58 @@ export function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
+
+// ---- extra nutrients: general adult reference values (guidance only, not medical advice)
+export const NUTRIENT_REF = { fiberMinG: 30, sugarMaxG: 50, saltMaxG: 6, satfatKcalShare: 0.1 } as const;
+export const DEFAULT_STEP_GOAL = 8000;
+export type Extras = { sugar: number; fiber: number; satfat: number; salt: number };
+export type NutrientStatus = 'good' | 'near' | 'over' | 'low';
+
+/** Saturated fat limit in grams: a share of the calorie goal at 9 kcal/g. */
+export const satfatLimitG = (kcalGoal: number) => Math.round((kcalGoal * NUTRIENT_REF.satfatKcalShare) / KCAL_PER_G.fat);
+
+/** 'min' targets are met at or above the value; 'max' limits turn 'near' at 80% and 'over' above 100%. */
+export function nutrientStatus(kind: 'min' | 'max', value: number, ref: number): NutrientStatus {
+  if (kind === 'min') return value >= ref ? 'good' : 'low';
+  return value > ref ? 'over' : value >= ref * 0.8 ? 'near' : 'good';
+}
+
+export type Per100Extras = { sugar_100g?: number; fiber_100g?: number; satfat_100g?: number; salt_100g?: number };
+export function scaleExtras(f: Per100Extras, grams: number): Extras {
+  const k = grams / 100;
+  return { sugar: r1((f.sugar_100g ?? 0) * k), fiber: r1((f.fiber_100g ?? 0) * k), satfat: r1((f.satfat_100g ?? 0) * k), salt: r2((f.salt_100g ?? 0) * k) };
+}
+export const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Rough walking energy: 0.04 kcal per step at 70 kg, scaled by body weight. */
+export const stepsKcal = (steps: number, kg: number) => Math.round(Math.max(0, steps) * 0.04 * (kg > 0 ? kg : 70) / 70);
+
+/** Monday of the week containing the given day key. */
+export function weekStart(k: string): string {
+  const dow = (parseKey(k).getDay() + 6) % 7;
+  return addDays(k, -dow);
+}
+
+/** Merge ingredient lines by name (case-insensitive), summing grams. */
+export function mergeIngredients(lines: { name: string; grams: number }[]): { name: string; grams: number }[] {
+  const m = new Map<string, { name: string; grams: number }>();
+  for (const l of lines) {
+    const key = l.name.trim().toLowerCase();
+    const cur = m.get(key);
+    if (cur) cur.grams += l.grams; else m.set(key, { name: l.name.trim(), grams: l.grams });
+  }
+  return Array.from(m.values()).map((x) => ({ name: x.name, grams: Math.round(x.grams) }));
+}
+
+/** Normalise "H:MM"/"HH:MM" to "HH:MM"; null when invalid. */
+export function normTime(s: string): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return `${pad(+m[1])}:${m[2]}`;
+}
+/** Shift an HH:MM time by minutes, wrapping around midnight. */
+export function shiftTime(s: string, min: number): string {
+  const [h, m] = (normTime(s) ?? '08:00').split(':').map(Number);
+  const t = (((h * 60 + m + min) % 1440) + 1440) % 1440;
+  return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+}

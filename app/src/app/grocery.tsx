@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useT } from '../i18n';
 import { Button, Card, Empty, Field, Screen, Spinner, Sub } from '../components/ui';
 import { addGrocery, groceries } from '../lib/api';
 import { pb } from '../lib/pb';
@@ -9,6 +10,7 @@ import { useTheme } from '../theme';
 
 export default function Grocery() {
   const t = useTheme();
+  const tr = useT();
   const { data, loading, reload, setData } = useLoad(groceries);
   const [name, setName] = useState('');
   const toggle = async (id: string, checked: boolean) => {
@@ -19,10 +21,10 @@ export default function Grocery() {
   const clear = async () => { await Promise.all((data ?? []).filter((x) => x.checked).map((x) => pb.collection('grocery_items').delete(x.id))); reload(); };
   const done = (data ?? []).filter((x) => x.checked).length;
   return (
-    <Screen footer={done ? <Button kind="soft" icon="checkmark-done" title={`Clear ${done} done`} onPress={clear} /> : undefined} bottomInset>
+    <Screen footer={done ? <Button kind="soft" icon="checkmark-done" title={tr('grocery.clear', { n: done })} onPress={clear} /> : undefined} bottomInset>
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
-        <Field value={name} onChangeText={setName} placeholder="Add an item" autoCapitalize="sentences" onSubmitEditing={add} />
-        <Button title="Add" onPress={add} disabled={!name.trim()} />
+        <Field value={name} onChangeText={setName} placeholder={tr('grocery.add')} autoCapitalize="sentences" onSubmitEditing={add} />
+        <Button title={tr('common.add')} onPress={add} disabled={!name.trim()} />
       </View>
       {loading && !data ? <Spinner /> : data?.length ? (
         <Card>
@@ -34,7 +36,7 @@ export default function Grocery() {
             </Pressable>
           ))}
         </Card>
-      ) : <Empty icon="cart-outline" text="Your list is empty. Add ingredients from any recipe." />}
+      ) : <Empty icon="cart-outline" text={tr('grocery.empty')} />}
     </Screen>
   );
 }
