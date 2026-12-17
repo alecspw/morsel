@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Switch, Text, View } from 'react-native';
+import { ProgramCard } from '../../components/ProgramCard';
 import { Button, Card, Chip, ChipRow, Divider, ErrorText, Field, H, Row, Screen, Segmented, Stepper, Sub, Title } from '../../components/ui';
 import { LANGS, getLang, useT, type Lang } from '../../i18n';
 import { Units, shiftTime, volOut, volUnit, weightOut, weightUnit } from '../../lib/nutrition';
@@ -90,6 +91,26 @@ export default function Profile() {
           <Text style={{ color: t.text, fontSize: 19, fontWeight: '700' }}>{user.name || tr('profile.defaultName')}</Text>
           <Sub>{user.email}</Sub>
         </View>
+      </Card>
+
+      <ProgramCard />
+
+      <Card>
+        <H>{tr('social.community')}</H>
+        <Row icon="trophy-outline" color={t.amber} title={tr('social.challenges')} sub={tr('social.challengesSub')} onPress={() => router.push('/challenges')} />
+        <Divider />
+        <Row icon="rocket-outline" color={t.violet} title={tr('social.programs')} sub={tr('social.programsSub')} onPress={() => router.push('/programs')} />
+        <Divider />
+        <Row icon="people-circle-outline" color={t.blue} title={tr('social.friends')} sub={tr('social.friendsSub')} onPress={() => router.push('/friends')} />
+      </Card>
+
+      <Card>
+        <H>{tr('social.health')}</H>
+        <Row icon="calendar-number-outline" title={tr('social.calendar')} sub={tr('social.calendarSub')} onPress={() => router.push('/calendar' as never)} />
+        <Divider />
+        <Row icon="body-outline" color={t.mint} title={tr('social.body')} sub={tr('social.bodySub')} onPress={() => router.push('/body-values' as never)} />
+        <Divider />
+        <Row icon="bulb-outline" color={t.amber} title={tr('social.ideas')} sub={tr('social.ideasSub')} onPress={() => router.push('/ideas' as never)} />
       </Card>
 
       <Card>

@@ -4,10 +4,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
+import { VoiceButton, canRecord } from '../components/VoiceButton';
 import { Button, Card, Chip, ChipRow, Empty, ErrorText, Field, Row, Screen, Segmented, Spinner, Stepper, Sub } from '../components/ui';
 import { useT } from '../i18n';
 import { logSavedMeal, savedMeals } from '../lib/diary';
-import { addEntry, aiEstimate, ensureFood, favorites, lookupBarcode, recentFoods, searchFoods } from '../lib/api';
+import { addEntry, aiEstimate, ensureFood, favorites, lookupBarcode, recentFoods, scanLabel, searchFoods } from '../lib/api';
 import { errMsg, health } from '../lib/pb';
 import { MEALS, mealLabel, type Food, type Ingredient, type Meal, type SavedMeal } from '../lib/types';
 import { num, todayKey, useLoad } from '../lib/util';
@@ -72,6 +73,7 @@ function SearchTab(tp: TP) {
   return (
     <>
       <Field value={q} onChangeText={setQ} placeholder={tr('add.searchPh')} autoCorrect={false} returnKeyType="search" />
+      {q.trim() ? null : <Button kind="soft" icon="bulb-outline" title={tr('ideas.open')} onPress={() => router.push({ pathname: '/ideas', params: { meal: tp.meal, date: tp.date } })} />}
       {q.trim() ? (
         busy && !res ? <Spinner /> : res?.length ? <Card>{res.map((f, i) => <FoodRow key={(f.id ?? f.barcode ?? '') + i} f={f} onPress={() => pick(f)} />)}</Card>
           : <Empty icon="search-outline" text={tr('add.nothing')} />
@@ -145,12 +147,13 @@ function AiTab({ meal, date }: TP) {
   const tr = useT();
   const router = useRouter();
   const [ai, setAi] = useState<boolean | null>(null);
+  const [stt, setStt] = useState(false);
   const [text, setText] = useState('');
   const [img, setImg] = useState<{ uri: string; b64: string; mime: string } | null>(null);
   const [items, setItems] = useState<Draft[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { health().then((h) => setAi(h.ai)).catch(() => setAi(false)); }, []);
+  useEffect(() => { health().then((h) => { setAi(h.ai); setStt(!!h.stt); }).catch(() => setAi(false)); }, []);
 
   const snap = async (camera: boolean) => {
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.5 };
@@ -158,10 +161,11 @@ function AiTab({ meal, date }: TP) {
     const a = r.assets?.[0];
     if (!r.canceled && a?.base64) setImg({ uri: a.uri, b64: a.base64, mime: a.mimeType ?? 'image/jpeg' });
   };
-  const run = async () => {
+  const run = async (said?: string) => {
+    const q = said ?? text;
     setBusy(true); setErr('');
     try {
-      const r = await aiEstimate(img ? { image_base64: img.b64, mime: img.mime, text: text || undefined } : { text });
+      const r = await aiEstimate(img ? { image_base64: img.b64, mime: img.mime, text: q || undefined } : { text: q });
       if (!r.length) setErr(tr('add.aiNothing'));
       setItems(r.map(toDraft));
     } catch (e) {
@@ -218,8 +222,9 @@ function AiTab({ meal, date }: TP) {
         <Button kind="soft" icon="camera-outline" title={tr('add.photo')} onPress={() => snap(true)} style={{ flex: 1 }} />
         <Button kind="soft" icon="images-outline" title={tr('add.library')} onPress={() => snap(false)} style={{ flex: 1 }} />
       </View>
+      {stt && canRecord ? <VoiceButton onError={setErr} onText={(v) => { setText(v); setErr(''); run(v); }} /> : null}
       <ErrorText>{err}</ErrorText>
-      <Button icon="sparkles" title={tr('add.estimate')} onPress={run} loading={busy} disabled={!text.trim() && !img} />
+      <Button icon="sparkles" title={tr('add.estimate')} onPress={() => run()} loading={busy} disabled={!text.trim() && !img} />
       <Sub>{tr('add.aiPrivacy')}</Sub>
     </>
   );
@@ -227,11 +232,28 @@ function AiTab({ meal, date }: TP) {
 
 function CustomTab(tp: TP) {
   const tr = useT();
+  const [ai, setAi] = useState(false);
+  useEffect(() => { health().then((h) => setAi(h.ai)).catch(() => {}); }, []);
   const pick = usePick(tp);
   const [f, setF] = useState({ name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', sugar: '', fiber: '', satfat: '', salt: '', serving: '', label: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [scanned, setScanned] = useState(false);
   const s = (k: keyof typeof f) => (v: string) => setF((o) => ({ ...o, [k]: v }));
+  const scan = async (camera: boolean) => {
+    setErr('');
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.6 };
+    const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    const a = r.assets?.[0];
+    if (r.canceled || !a?.base64) return;
+    setBusy(true);
+    try {
+      const x = await scanLabel(a.base64, a.mimeType ?? 'image/jpeg');
+      const v = (n?: number) => (n ? String(n) : '');
+      setF((o) => ({ ...o, name: x.name || o.name, brand: x.brand || o.brand, kcal: v(x.kcal_100g), protein: v(x.protein_100g), carbs: v(x.carbs_100g), fat: v(x.fat_100g), sugar: v(x.sugar_100g), fiber: v(x.fiber_100g), satfat: v(x.satfat_100g), salt: v(x.salt_100g), serving: v(x.serving_g) || o.serving }));
+      setScanned(true);
+    } catch (e) { setErr((e as { status?: number }).status === 503 ? tr('add.aiNotConfigured') : errMsg(e)); } finally { setBusy(false); }
+  };
   const save = async () => {
     setBusy(true); setErr('');
     try {
@@ -247,6 +269,15 @@ function CustomTab(tp: TP) {
   const row = (a: [string, keyof typeof f, string?][]) => <View style={{ flexDirection: 'row', gap: 10 }}>{a.map(([l, k, u]) => <Field key={k} label={l} suffix={u} value={f[k]} onChangeText={s(k)} keyboardType="decimal-pad" />)}</View>;
   return (
     <>
+      {ai ? (
+        <>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button kind="soft" icon="scan-outline" title={tr('label.scan')} onPress={() => scan(true)} loading={busy} style={{ flex: 1 }} />
+            <Button kind="soft" icon="images-outline" title={tr('add.library')} onPress={() => scan(false)} disabled={busy} style={{ flex: 1 }} />
+          </View>
+          {scanned ? <Sub>{tr('label.review')}</Sub> : null}
+        </>
+      ) : null}
       <Field label={tr('add.name')} value={f.name} onChangeText={s('name')} autoCapitalize="sentences" />
       <Field label={tr('add.brand')} value={f.brand} onChangeText={s('brand')} autoCapitalize="words" />
       <Sub>{tr('add.per100')}</Sub>

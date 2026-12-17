@@ -66,6 +66,12 @@
           "photosPermission": "Morsel lets you pick meal and recipe photos."
         }
       ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Morsel uses the microphone so you can log meals by voice."
+        }
+      ],
       "expo-notifications",
       [
         "expo-sensors",
@@ -88,6 +94,35 @@
         {
           "NSHealthShareUsageDescription": "Morsel reads your steps and weight to keep your diary up to date.",
           "NSHealthUpdateUsageDescription": "Morsel saves the weights you log to Apple Health."
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "CaloriesWidget",
+              "label": "Calories left",
+              "description": "Eaten, goal and calories left today",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "FastingWidget",
+              "label": "Fasting",
+              "description": "Elapsed fasting time",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
         }
       ]
     ],

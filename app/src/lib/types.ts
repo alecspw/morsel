@@ -1,6 +1,6 @@
 import type { RecordModel } from 'pocketbase';
 import { t } from '../i18n';
-import type { Activity, GoalType, Sex, Units } from './nutrition';
+import type { Activity, DietType, GoalType, Sex, Units } from './nutrition';
 
 export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 export const MEALS: { key: Meal; icon: string }[] = [
@@ -16,7 +16,7 @@ export interface User extends RecordModel {
   name: string; sex: Sex; birthdate: string; height_cm: number; activity_level: Activity; goal_type: GoalType;
   start_weight_kg: number; goal_weight_kg: number; weekly_rate_kg: number; units: Units; calorie_goal: number;
   protein_pct: number; carbs_pct: number; fat_pct: number; water_goal_ml: number; fasting_plan: string; onboarded: boolean;
-  step_goal?: number; language?: 'en' | 'de' | 'es' | ''; meal_reminders?: MealReminders | null;
+  step_goal?: number; diet_type?: DietType | ''; meal_split?: Partial<Record<Meal, number>> | null; language?: 'en' | 'de' | 'es' | ''; meal_reminders?: MealReminders | null;
 }
 
 export interface Food {
@@ -51,4 +51,13 @@ export interface ActivityLog extends RecordModel { user: string; date: string; s
 export interface Insights {
   stats: { days: number; avg_kcal: number; avg_protein: number; avg_carbs: number; avg_fat: number; avg_steps: number; weight_change_kg: number | null; fasts_completed: number };
   summary: string | null; tips: string[]; ai: boolean;
+}
+export interface MoodLog extends RecordModel { user: string; date: string; mood: number; energy: number; hunger: number; tags: string[]; note: string }
+export type BodyKind = 'blood_pressure' | 'blood_glucose' | 'resting_hr';
+export interface BodyValue extends RecordModel { user: string; date: string; kind: BodyKind; systolic?: number; diastolic?: number; value?: number; unit?: string; note?: string }
+export interface LabelScan { name?: string; brand?: string; serving_g?: number; kcal_100g: number; protein_100g: number; carbs_100g: number; fat_100g: number; sugar_100g: number; fiber_100g: number; satfat_100g: number; salt_100g: number }
+export interface Ideas {
+  remaining: { kcal: number; protein: number; carbs: number; fat: number };
+  recipes: { id: string; name: string; kcal_serving: number; protein_serving: number; carbs_serving: number; fat_serving: number; score: number }[];
+  ai_suggestions: { name: string; description: string; kcal: number; protein: number; carbs: number; fat: number }[] | null;
 }

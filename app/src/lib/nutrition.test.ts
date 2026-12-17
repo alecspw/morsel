@@ -103,3 +103,54 @@ test('recipePortion snapshots micros per serving', () => {
   const r = { servings: 2, ingredients: [{ amount_g: 300 }, { amount_g: 100 }], kcal_serving: 400, protein_serving: 20, carbs_serving: 40, fat_serving: 10, sugar_serving: 5, fiber_serving: 3, salt_serving: 0.5 };
   assert.deepEqual(n.recipePortion(r, 1.5), { amount_g: 300, kcal: 600, protein: 30, carbs: 60, fat: 15, sugar: 7.5, fiber: 4.5, satfat: 0, salt: 0.8 });
 });
+
+test('diet splits sum to 100 and match the documented presets', () => {
+  for (const d of n.DIET_TYPES) assert.equal(n.DIET_SPLIT[d].protein + n.DIET_SPLIT[d].carbs + n.DIET_SPLIT[d].fat, 100, d);
+  assert.deepEqual(n.DIET_SPLIT.keto, { protein: 20, carbs: 5, fat: 75 });
+  assert.deepEqual(n.DIET_SPLIT.low_carb, { protein: 30, carbs: 25, fat: 45 });
+  assert.deepEqual(n.DIET_SPLIT.high_protein, { protein: 35, carbs: 40, fat: 25 });
+  assert.equal(n.asDiet('nope'), 'balanced');
+});
+
+test('rebalance works for the four-way meal split', () => {
+  for (const key of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+    for (const v of [0, 7, 33, 60, 100]) {
+      const r = n.rebalance(n.DEFAULT_MEAL_SPLIT, key, v);
+      assert.equal(r.breakfast + r.lunch + r.dinner + r.snack, 100);
+      assert.equal(r[key], v);
+      assert.ok(Object.values(r).every((x) => x >= 0));
+    }
+  }
+  assert.equal(n.mealBudget(2000, n.DEFAULT_MEAL_SPLIT, 'lunch'), 600);
+  assert.equal(n.parseMealSplit({ breakfast: 50, lunch: 50 }), null);
+  assert.ok(n.parseMealSplit(n.DEFAULT_MEAL_SPLIT));
+});
+
+test('recipeFitsDiet', () => {
+  const base = { kcal_serving: 500, protein_serving: 20, carbs_serving: 60, fat_serving: 20 };
+  const ing = (...a: string[]) => a.map((name) => ({ name }));
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Chicken breast', 'Rice') }, 'vegetarian'), false);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Chicken breast', 'Rice') }, 'balanced'), true);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Salmon', 'Rice') }, 'pescatarian'), true);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Salmon', 'Rice') }, 'vegetarian'), false);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Eggplant', 'Peanut butter', 'Oat milk', 'Champignons') }, 'vegan'), true);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: ing('Eggs', 'Flour') }, 'vegan'), false);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: [], tags: ['Vegan'] }, 'vegetarian'), true);
+  assert.equal(n.recipeFitsDiet({ ...base, ingredients: [] }, 'vegan'), false);
+  assert.equal(n.recipeFitsDiet({ ...base, carbs_serving: 10, ingredients: [] }, 'keto'), true);
+  assert.equal(n.recipeFitsDiet({ ...base, carbs_serving: 25, ingredients: [] }, 'keto'), false);
+  assert.equal(n.recipeFitsDiet({ ...base, protein_serving: 40, ingredients: [] }, 'high_protein'), true);
+});
+
+test('monthCells, goalMet, moodCorrelation, glucose', () => {
+  const m = n.monthCells('2026-02-10'); // Feb 2026 starts on a Sunday
+  assert.equal(m.first, '2026-02-01'); assert.equal(m.last, '2026-02-28');
+  assert.equal(m.cells.filter((c) => c === null).length, 6); assert.equal(m.cells.length, 34);
+  assert.equal(n.addMonths('2026-12-17', 1), '2027-01-01');
+  assert.equal(n.goalMet(1900, 2000), true); assert.equal(n.goalMet(1700, 2000), false); assert.equal(n.goalMet(0, 2000), false);
+  assert.equal(n.moodCorrelation([{ mood: 5, kcal: 2000 }, { mood: 1, kcal: 1500 }]), null);
+  const d = [4, 5, 4].map((mood) => ({ mood, kcal: 2100 })).concat([1, 2, 2].map((mood) => ({ mood, kcal: 1800 })));
+  assert.deepEqual(n.moodCorrelation(d), { good: 2100, low: 1800, nGood: 3, nLow: 3 });
+  assert.equal(Math.round(n.glucoseConvert(5.5, 'mmol/L', 'mg/dL')), 99);
+  assert.equal(n.glucoseConvert(100, 'mg/dL', 'mg/dL'), 100);
+});

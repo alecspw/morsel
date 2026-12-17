@@ -8,6 +8,7 @@ import { setLang, useT } from '../i18n';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useOfflineSync } from '../lib/offline';
 import { scheduleMealReminders } from '../lib/reminders';
+import { WidgetSync } from '../components/WidgetSync';
 import { SessionProvider, useSession } from '../lib/session';
 import { useTheme } from '../theme';
 
@@ -39,6 +40,7 @@ function Gate() {
   return (
     <View style={{ flex: 1 }}>
       <StatusBar style={th.dark ? 'light' : 'dark'} />
+      {user?.onboarded ? <WidgetSync /> : null}
       <Stack screenOptions={{ headerStyle: { backgroundColor: th.bg }, headerTintColor: th.text, headerShadowVisible: false, contentStyle: { backgroundColor: th.bg }, headerTitleStyle: { fontWeight: '700' } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -55,6 +57,9 @@ function Gate() {
         <Stack.Screen name="saved-meals" options={{ title: t('screen.savedMeals') }} />
         <Stack.Screen name="household" options={{ title: t('screen.household') }} />
         <Stack.Screen name="import" options={{ title: t('screen.import') }} />
+        <Stack.Screen name="ideas" options={{ title: t('screen.ideas') }} />
+        <Stack.Screen name="calendar" options={{ title: t('screen.calendar') }} />
+        <Stack.Screen name="body-values" options={{ title: t('screen.bodyValues') }} />
         <Stack.Screen name="about" options={{ title: t('screen.about') }} />
         <Stack.Screen name="recipe/[id]" options={{ title: t('screen.recipe') }} />
         <Stack.Screen name="recipe/edit" options={{ title: t('screen.recipe'), ...modal }} />

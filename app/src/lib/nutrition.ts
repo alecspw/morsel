@@ -54,14 +54,75 @@ export function macroGrams(kcal: number, p: Pcts): Pcts {
   };
 }
 
-/** Set one macro share and spread the remainder over the other two in proportion. Always sums to 100. */
-export function rebalance(p: Pcts, key: keyof Pcts, value: number): Pcts {
+/** Set one share and spread the remainder over the others in proportion (the last takes the rounding). Always sums to 100. */
+export function rebalance<K extends string>(p: Record<K, number>, key: K, value: number): Record<K, number> {
   const v = Math.max(0, Math.min(100, Math.round(value)));
-  const others = (['protein', 'carbs', 'fat'] as const).filter((k) => k !== key);
+  const others = (Object.keys(p) as K[]).filter((k) => k !== key);
   const rest = 100 - v;
-  const sum = p[others[0]] + p[others[1]];
-  const a = sum === 0 ? Math.round(rest / 2) : Math.round((p[others[0]] / sum) * rest);
-  return { ...p, [key]: v, [others[0]]: a, [others[1]]: rest - a } as Pcts;
+  const sum = others.reduce((a, k) => a + p[k], 0);
+  const out = { ...p, [key]: v } as Record<K, number>;
+  let left = rest;
+  others.forEach((k, i) => {
+    const x = i === others.length - 1 ? left : sum === 0 ? Math.round(rest / others.length) : Math.round((p[k] / sum) * rest);
+    out[k] = x; left -= x;
+  });
+  return out;
+}
+
+// ---- diet types: each suggests a default macro split (protein/carbs/fat %); guidance only
+export type DietType = 'balanced' | 'vegetarian' | 'pescatarian' | 'vegan' | 'low_carb' | 'keto' | 'high_protein';
+export const DIET_TYPES: DietType[] = ['balanced', 'vegetarian', 'pescatarian', 'vegan', 'low_carb', 'keto', 'high_protein'];
+export const DIET_SPLIT: Record<DietType, Pcts> = {
+  balanced: { protein: 25, carbs: 50, fat: 25 },
+  low_carb: { protein: 30, carbs: 25, fat: 45 },
+  keto: { protein: 20, carbs: 5, fat: 75 },
+  high_protein: { protein: 35, carbs: 40, fat: 25 },
+  vegetarian: { protein: 20, carbs: 55, fat: 25 },
+  vegan: { protein: 20, carbs: 55, fat: 25 },
+  pescatarian: { protein: 20, carbs: 55, fat: 25 },
+};
+export const asDiet = (v?: string | null): DietType => ((DIET_TYPES as string[]).includes(v ?? '') ? (v as DietType) : 'balanced');
+
+// ---- meal split: share of the daily calories per meal
+export type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export type MealSplit = Record<MealKey, number>;
+export const DEFAULT_MEAL_SPLIT: MealSplit = { breakfast: 25, lunch: 30, dinner: 30, snack: 15 };
+/** The stored split if it is a valid 4-way split summing to about 100, else null (no budgets). */
+export function parseMealSplit(v: unknown): MealSplit | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const keys: MealKey[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+  if (!keys.every((k) => typeof o[k] === 'number' && (o[k] as number) >= 0)) return null;
+  const sum = keys.reduce((a, k) => a + (o[k] as number), 0);
+  return sum >= 99 && sum <= 101 ? (o as MealSplit) : null;
+}
+export const mealBudget = (goalKcal: number, split: MealSplit, meal: MealKey) => Math.round((goalKcal * split[meal]) / 100);
+
+// ---- recipes vs diet
+const MEAT = /\b(chicken|beef|pork|bacon|ham|sausage|turkey|lamb|veal|duck|salami|steak|mince|meatball|prosciutto|chorizo|gelatin|pollo|carne|cerdo|jam[oó]n|h[aä]hnchen|huhn|rind|schwein|speck|wurst|hack)/;
+const FISH = /\b(fish|salmon|tuna|cod|shrimp|prawn|anchov|sardine|trout|mackerel|crab|lobster|mussel|squid|haddock|pescado|at[uú]n|lachs|thunfisch|fisch|garnele)/;
+const ANIMAL = /\b(milk|cheese|butter|cream|yogh?urt|egg(?!plant)|honey|whey|ghee|mozzarella|parmesan|feta|quark|leche|queso|huevo|miel|milch|k[aä]se|sahne|eier|honig)/;
+const PLANT_SWAP = /\b(peanut|nut|almond|cashew|cocoa|shea|apple|sunflower) butter|\b(coconut|almond|oat|soy|soya|rice|plant|cashew) (milk|cream|yogh?urt)|egg ?free/g;
+const tagKey = (s: string) => s.toLowerCase().trim().replace(/[\s_]+/g, '-');
+export type DietRecipe = { tags?: string[]; ingredients?: { name: string }[]; kcal_serving: number; protein_serving: number; carbs_serving: number; fat_serving: number };
+
+/** Does a recipe fit a diet? A matching tag wins; otherwise ingredient keywords (veg diets) or macro shares (low carb, keto, high protein). */
+export function recipeFitsDiet(r: DietRecipe, diet: DietType): boolean {
+  if (diet === 'balanced') return true;
+  const tags = (r.tags ?? []).map(tagKey);
+  const has = (...k: string[]) => k.some((x) => tags.includes(x));
+  const names = (r.ingredients ?? []).map((i) => i.name.toLowerCase().replace(PLANT_SWAP, ''));
+  const veg = (...banned: RegExp[]) => names.length > 0 && !names.some((n) => banned.some((re) => re.test(n)));
+  const kcal = r.kcal_serving || 0;
+  const share = (g: number, k: number) => (kcal > 0 ? (g * k) / kcal : 0);
+  switch (diet) {
+    case 'vegan': return has('vegan') || veg(MEAT, FISH, ANIMAL);
+    case 'vegetarian': return has('vegetarian', 'vegan') || veg(MEAT, FISH);
+    case 'pescatarian': return has('pescatarian', 'vegetarian', 'vegan') || veg(MEAT);
+    case 'low_carb': return has('low-carb', 'keto') || (kcal > 0 && share(r.carbs_serving, 4) <= 0.25);
+    case 'keto': return has('keto') || (kcal > 0 && share(r.carbs_serving, 4) <= 0.1);
+    case 'high_protein': return has('high-protein') || (kcal > 0 && share(r.protein_serving, 4) >= 0.3);
+  }
 }
 
 /** Weeks to reach goal at the given weekly rate; null if not meaningful. */
@@ -192,3 +253,31 @@ export function recipePortion(r: PortionRecipe, servings: number) {
     sugar: r1((r.sugar_serving ?? 0) * servings), fiber: r1((r.fiber_serving ?? 0) * servings), satfat: r1((r.satfat_serving ?? 0) * servings), salt: r1((r.salt_serving ?? 0) * servings),
   };
 }
+
+// ---- calendar
+/** Monday-first cells for the month containing the key; null pads the first week. */
+export function monthCells(k: string): { cells: (string | null)[]; first: string; last: string } {
+  const d = parseKey(k);
+  const first = dateKey(new Date(d.getFullYear(), d.getMonth(), 1));
+  const n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const lead = (parseKey(first).getDay() + 6) % 7;
+  const cells: (string | null)[] = Array(lead).fill(null);
+  for (let i = 0; i < n; i++) cells.push(addDays(first, i));
+  return { cells, first, last: addDays(first, n - 1) };
+}
+export const addMonths = (k: string, n: number) => { const d = parseKey(k); return dateKey(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
+/** Calorie goal counts as met within +-10%. */
+export const goalMet = (kcal: number, goal: number) => kcal > 0 && goal > 0 && Math.abs(kcal - goal) <= goal * 0.1;
+
+// ---- mood
+/** Average kcal on good (4-5) vs low (1-2) mood days; null until both groups have at least `min` days. */
+export function moodCorrelation(days: { mood: number; kcal: number }[], min = 3) {
+  const avg = (a: { kcal: number }[]) => Math.round(a.reduce((s, x) => s + x.kcal, 0) / a.length);
+  const good = days.filter((d) => d.mood >= 4 && d.kcal > 0), low = days.filter((d) => d.mood <= 2 && d.kcal > 0);
+  return good.length >= min && low.length >= min ? { good: avg(good), low: avg(low), nGood: good.length, nLow: low.length } : null;
+}
+
+// ---- body values
+export type GlucoseUnit = 'mg/dL' | 'mmol/L';
+export const GLUCOSE_FACTOR = 18.016;
+export const glucoseConvert = (v: number, from: GlucoseUnit, to: GlucoseUnit) => (from === to ? v : from === 'mg/dL' ? v / GLUCOSE_FACTOR : v * GLUCOSE_FACTOR);

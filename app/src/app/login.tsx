@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, ErrorText, Field, Screen, Segmented, Sub } from '../components/ui';
 import { useT } from '../i18n';
+import { oauthProviders, providerIcon, signInWithProvider, type Provider } from '../lib/oauth';
 import { DEFAULT_URL, errMsg, health, loadServerUrl, pb, setServerUrl } from '../lib/pb';
 import { useTheme } from '../theme';
 
@@ -19,11 +20,12 @@ export default function Login() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [providers, setProviders] = useState<Provider[]>([]);
 
   const check = async (u: string) => {
     const clean = await setServerUrl(u);
     setUrl(clean);
-    try { const h = await health(); setStatus(h.ok ? 'ok' : 'bad'); setSignup(h.signup !== false); if (h.signup === false) setMode('in'); } catch { setStatus('bad'); }
+    try { const h = await health(); setStatus(h.ok ? 'ok' : 'bad'); setProviders(h.ok ? await oauthProviders() : []); setSignup(h.signup !== false); if (h.signup === false) setMode('in'); } catch { setStatus('bad'); setProviders([]); }
   };
   useEffect(() => { loadServerUrl().then((u) => { setUrl(u); check(u); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -37,6 +39,11 @@ export default function Login() {
       }
       await pb.collection('users').authWithPassword(email, pw);
     } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
+  };
+
+  const oauth = async (name: string) => {
+    setErr(''); setBusy(true);
+    try { await setServerUrl(url); await signInWithProvider(name); } catch (e) { setErr(`${tr('login.oauthFail')}: ${errMsg(e)}`); } finally { setBusy(false); }
   };
 
   return (
@@ -59,6 +66,12 @@ export default function Login() {
         <Field label={tr('login.password')} value={pw} onChangeText={setPw} secureTextEntry autoComplete="password" onSubmitEditing={submit} />
         <ErrorText>{err}</ErrorText>
         <Button title={mode === 'in' ? tr('login.in') : tr('login.up')} onPress={submit} loading={busy} disabled={!email || !pw} />
+        {providers.length ? (
+          <>
+            <Sub style={{ textAlign: 'center' }}>{tr('login.or')}</Sub>
+            {providers.map((p) => <Button key={p.name} kind="soft" icon={providerIcon(p.name)} title={p.displayName || p.name} onPress={() => oauth(p.name)} disabled={busy} />)}
+          </>
+        ) : null}
       </Screen>
     </SafeAreaView>
   );

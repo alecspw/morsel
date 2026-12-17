@@ -67,3 +67,15 @@ These generate the native projects, applying the config plugins in `app.json`.
 
 The login screen asks for your server address. For a phone, use the LAN or public HTTPS address of your
 Morsel server, not `localhost`.
+
+## Home-screen widgets
+
+Android: two widgets ("Calories left" and "Fasting") are provided by `react-native-android-widget`
+(config plugin entry in `app.json`, entry file `index.js`, UI in `src/widgets/`). They need a dev or
+release build (`npx expo prebuild` / EAS), not Expo Go or web. The app pushes numbers through
+`updateWidgets()` in `src/lib/widgets.ts`; mount `<WidgetSync />` (src/components/WidgetSync.tsx) inside
+the session provider to refresh them every 5 minutes and when the app returns to the foreground.
+
+iOS: not implemented yet. A WidgetKit extension (for example with `@bacons/apple-targets`) reading a
+shared App Group UserDefaults value written from the app is the planned follow-up; the snapshot shape in
+`src/lib/widgets.ts` is what it should consume.

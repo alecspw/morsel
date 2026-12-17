@@ -34,7 +34,7 @@ export async function setServerUrl(u: string): Promise<string> {
   return url;
 }
 
-export type Health = { ok: boolean; ai: boolean; signup?: boolean };
+export type Health = { ok: boolean; ai: boolean; signup?: boolean; stt?: boolean };
 export async function health(): Promise<Health> {
   return pb.send('/api/morsel/health', { method: 'GET' });
 }

@@ -26,6 +26,24 @@
 
 **Insights and planning** - AI coaching summary over a date range (stats shown even without AI), saved meals, a weekly meal plan from recipes, step/activity tracking, sugar, fiber, saturated fat and salt per entry.
 
+**Households** - share a grocery list and recipes with the people you live with via an invite code.
+
+**Import and export** - bring in a diary from CSV (sample: [docs/import-sample.csv](docs/import-sample.csv)) or a Morsel JSON export; 20,000 rows / 5 MB per import.
+
+**Recipe photos and micronutrients** - add several photos per recipe; recipes carry sugar, fiber, saturated fat and salt per serving.
+
+**Backups** - `scripts/backup.sh` archives your data; PocketBase's built-in backups add scheduled and S3 storage.
+
+**Diet types and meal ideas** - choose a diet (vegan, keto, ...), split your calories across meals and get ranked recipe ideas for what you have left today (plus optional AI ideas).
+
+**Mood, body values and challenges** - mood/energy/hunger journal, blood pressure, glucose and resting heart rate logs, and server-verified challenges with points.
+
+**Friends** - add friends by code and choose exactly what each friend can see (streak, calories, weight trend, active fast).
+
+**Voice and label scan (optional)** - dictate meals with a self-hosted speech-to-text server and read nutrition labels from a photo with your AI model.
+
+**Social sign-in** - enable Google, Apple and other OAuth2 providers in the PocketBase admin (see self-hosting guide).
+
 **Water tracking** - daily goal and quick-add.
 
 **Grocery list** - build a shopping list straight from recipes.
@@ -43,6 +61,9 @@
   <img src="docs/screenshots/05-progress-dark.png" width="200" alt="progress dark">
   <img src="docs/screenshots/10-nutrients.png" width="200" alt="nutrients">
   <img src="docs/screenshots/11-planner.png" width="200" alt="meal planner">
+  <img src="docs/screenshots/20-calendar.png" width="200" alt="calendar">
+  <img src="docs/screenshots/21-ideas.png" width="200" alt="meal ideas">
+  <img src="docs/screenshots/22-challenges.png" width="200" alt="challenges">
 </p>
 
 ## Quick start
@@ -66,6 +87,9 @@ Full guide: [docs/self-hosting.md](docs/self-hosting.md). Design overview: [docs
 | `AI_BASE_URL` | empty | OpenAI-compatible base URL, e.g. `https://api.openai.com/v1` or `http://ollama:11434/v1`. Empty disables AI. |
 | `AI_API_KEY` | empty | API key (optional for local models). |
 | `AI_MODEL` | empty | Model name; use a vision-capable model for photos. |
+| `STT_BASE_URL` | empty | OpenAI-compatible speech-to-text base URL (serves `/audio/transcriptions`), e.g. `http://whisper:8000/v1`. Empty disables voice input. |
+| `STT_API_KEY` | empty | API key for the STT endpoint (optional). |
+| `STT_MODEL` | `whisper-1` | STT model name. |
 | `MORSEL_DISABLE_SIGNUP` | `false` | Set `true` to block public signup; only an admin can create users. |
 
 ## Privacy
@@ -76,9 +100,6 @@ No trackers, no ads, no analytics, no accounts on anyone else's server. Your dat
 
 - Wearable and health-platform sync
 - Offline-first logging with background sync
-- Meal planner
-- Micronutrient tracking
-- Import/export (CSV)
 
 ## Contributing
 

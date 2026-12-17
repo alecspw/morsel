@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { Card, Chip, ChipRow, Empty, Field, IconBtn, Screen, Spinner, Sub, Title } from '../../components/ui';
 import { useT } from '../../i18n';
+import { useDietFilter } from '../../lib/diet';
 import { favorites, recipeImage, recipesList } from '../../lib/api';
 import { useLoad } from '../../lib/util';
 import { useTheme } from '../../theme';
@@ -25,16 +26,19 @@ export default function Recipes() {
   const [tag, setTag] = useState('');
   const [max, setMax] = useState(0);
   const [onlyFav, setOnlyFav] = useState(false);
+  const [fitsDiet, setFitsDiet] = useState(false);
+  const diet = useDietFilter();
 
   const tags = useMemo(() => Array.from(new Set((data?.recipes ?? []).flatMap((r) => r.tags ?? []))).sort(), [data]);
   const list = (data?.recipes ?? []).filter((r) =>
-    (!q || r.name.toLowerCase().includes(q.toLowerCase())) && (!tag || r.tags?.includes(tag)) && (!max || r.kcal_serving < max) && (!onlyFav || data!.fav.has(r.id)));
+    (!q || r.name.toLowerCase().includes(q.toLowerCase())) && (!tag || r.tags?.includes(tag)) && (!max || r.kcal_serving < max) && (!onlyFav || data!.fav.has(r.id)) && (!fitsDiet || diet.fits(r)));
 
   return (
     <Screen>
       <Title right={<><IconBtn icon="calendar-outline" label={tr('recipes.planner')} onPress={() => router.push('/planner')} /><IconBtn icon="add" color={t.primary} label={tr('recipes.new')} onPress={() => router.push('/recipe/edit')} /></>}>{tr('tab.recipes')}</Title>
       <Field value={q} onChangeText={setQ} placeholder={tr('recipes.search')} />
       <ChipRow>
+        {diet.active ? <Chip label={tr('recipes.fitsDiet')} icon="leaf" active={fitsDiet} onPress={() => setFitsDiet(!fitsDiet)} color={t.mint} /> : null}
         <Chip label={tr('recipes.favorites')} icon="heart" active={onlyFav} onPress={() => setOnlyFav(!onlyFav)} color={t.red} />
         {KCAL.map((v) => <Chip key={v} label={v ? tr('recipes.ltKcal', { n: v }) : tr('recipes.anyKcal')} active={max === v} onPress={() => setMax(v)} color={t.mint} />)}
       </ChipRow>

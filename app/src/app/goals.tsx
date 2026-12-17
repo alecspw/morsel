@@ -5,10 +5,11 @@ import { useT } from '../i18n';
 import { DEFAULT_STEP_GOAL } from '../lib/nutrition';
 import { Button, Card, Chip, ChipRow, ErrorText, Field, H, Screen, Segmented, Slider, Sub } from '../components/ui';
 import {
-  Activity, GoalType, Pcts, ageFromBirthdate, bmr, calorieGoal, macroGrams, rebalance, tdee, weightIn, weightOut, weightUnit,
+  Activity, DIET_SPLIT, DIET_TYPES, DEFAULT_MEAL_SPLIT, DietType, GoalType, MealSplit, Pcts, asDiet, ageFromBirthdate, bmr, calorieGoal, macroGrams, mealBudget, parseMealSplit, rebalance, tdee, weightIn, weightOut, weightUnit,
 } from '../lib/nutrition';
 import { errMsg, pb, uid } from '../lib/pb';
 import { useSession } from '../lib/session';
+import { MEALS, mealLabel } from '../lib/types';
 import { num } from '../lib/util';
 import { macroColor, useTheme } from '../theme';
 
@@ -28,7 +29,12 @@ export default function Goals() {
   const [gw, setGw] = useState(String(weightOut(user!.goal_weight_kg, u)));
   const [rate, setRate] = useState(user!.weekly_rate_kg || 0.5);
   const [steps, setSteps] = useState(String(user!.step_goal || DEFAULT_STEP_GOAL));
+  const [diet, setDiet] = useState<DietType>(asDiet(user!.diet_type));
+  const [keep, setKeep] = useState(true);
+  const [split, setSplit] = useState<MealSplit>(parseMealSplit(user!.meal_split) ?? DEFAULT_MEAL_SPLIT);
+  const [useSplit, setUseSplit] = useState(!!parseMealSplit(user!.meal_split));
   const [err, setErr] = useState('');
+  const pickDiet = (d: DietType) => { setDiet(d); if (!keep) setP(DIET_SPLIT[d]); };
   const g = macroGrams(num(kcal), p);
 
   const recalc = async () => {
@@ -46,7 +52,7 @@ export default function Goals() {
       if (sg < 1000 || sg > 50000) throw new Error(tr('goals.stepRange'));
       await pb.collection('users').update(uid(), {
         calorie_goal: c, protein_pct: p.protein, carbs_pct: p.carbs, fat_pct: p.fat, goal_type: goal, activity_level: act,
-        goal_weight_kg: +weightIn(num(gw), u).toFixed(1), weekly_rate_kg: goal === 'maintain' ? 0 : rate, step_goal: sg,
+        goal_weight_kg: +weightIn(num(gw), u).toFixed(1), weekly_rate_kg: goal === 'maintain' ? 0 : rate, step_goal: sg, diet_type: diet, meal_split: useSplit ? split : null,
       });
       await refresh(); router.back();
     } catch (e) { setErr(errMsg(e)); }
@@ -84,6 +90,33 @@ export default function Goals() {
       <Card style={{ gap: 6 }}>
         <H right={<Sub>{tr('goals.total', { n: p.protein + p.carbs + p.fat })}</Sub>}>{tr('goals.macros')}</H>
         <MS k="protein" label={tr('common.protein')} /><MS k="carbs" label={tr('common.carbs')} /><MS k="fat" label={tr('common.fat')} />
+      </Card>
+      <Card style={{ gap: 12 }}>
+        <H>{tr('diet.title')}</H>
+        <ChipRow>{DIET_TYPES.map((d) => <Chip key={d} label={tr(`diet.${d}`)} active={diet === d} onPress={() => pickDiet(d)} />)}</ChipRow>
+        <Sub>{tr(`diet.${diet}Desc`)}</Sub>
+        <Sub>{tr('diet.split', { p: DIET_SPLIT[diet].protein, c: DIET_SPLIT[diet].carbs, f: DIET_SPLIT[diet].fat })}</Sub>
+        <ChipRow>
+          <Chip label={tr('diet.keep')} icon={keep ? 'checkmark' : undefined} active={keep} onPress={() => setKeep(true)} />
+          <Chip label={tr('diet.apply')} active={!keep} onPress={() => { setKeep(false); setP(DIET_SPLIT[diet]); }} />
+        </ChipRow>
+      </Card>
+      <Card style={{ gap: 6 }}>
+        <H right={useSplit ? <Sub>{tr('goals.total', { n: MEALS.reduce((a, m) => a + split[m.key], 0) })}</Sub> : undefined}>{tr('mealsplit.title')}</H>
+        <ChipRow>
+          <Chip label={tr('mealsplit.off')} active={!useSplit} onPress={() => setUseSplit(false)} />
+          <Chip label={tr('mealsplit.on')} active={useSplit} onPress={() => setUseSplit(true)} />
+        </ChipRow>
+        <Sub>{tr('mealsplit.hint')}</Sub>
+        {useSplit ? MEALS.map((m) => (
+          <View key={m.key}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: t.text, fontWeight: '700' }}>{mealLabel(m.key)}</Text>
+              <Text style={{ color: t.text, fontWeight: '700' }}>{split[m.key]}%  ·  {mealBudget(num(kcal), split, m.key)} kcal</Text>
+            </View>
+            <Slider value={split[m.key]} onChange={(v) => setSplit(rebalance(split, m.key, v))} />
+          </View>
+        )) : null}
       </Card>
       <Card style={{ gap: 12 }}>
         <H>{tr('goals.steps')}</H>

@@ -1,16 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { MacroBar, Ring } from '../../components/charts';
+import { MoodCard } from '../../components/MoodCard';
+import { YesterdayCard } from '../../components/YesterdayCard';
+import { ProgramCard } from '../../components/ProgramCard';
 import { Button, Card, H, IconBtn, Menu, Prompt, Screen, Spinner, Sub, Title } from '../../components/ui';
 import { loc, useT } from '../../i18n';
 import { addWater as logWater, dayData, deleteEntry, deleteWater } from '../../lib/api';
 import { useOffline } from '../../lib/offline';
 import { saveSteps, useDeviceSteps, useHealthSteps } from '../../lib/activity';
 import { copyEntries, entriesFor, saveMeal, yesterdayOf } from '../../lib/diary';
-import { DEFAULT_STEP_GOAL, addDays, dateKey, macroGrams, parseKey, volOut, volUnit } from '../../lib/nutrition';
+import { DEFAULT_STEP_GOAL, addDays, dateKey, macroGrams, mealBudget, parseMealSplit, parseKey, volOut, volUnit } from '../../lib/nutrition';
 import { errMsg, pb } from '../../lib/pb';
 import { useSession } from '../../lib/session';
 import { MEALS, mealLabel, type Entry, type Meal } from '../../lib/types';
@@ -25,7 +28,9 @@ export default function Diary() {
   const router = useRouter();
   const { user } = useSession();
   const today = dateKey(new Date());
-  const [date, setDate] = useState(today);
+  const { date: dateParam, n: jump } = useLocalSearchParams<{ date?: string; n?: string }>();
+  const [date, setDate] = useState(dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : today);
+  useEffect(() => { if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) setDate(dateParam); }, [dateParam, jump]); // calendar jumps here (n makes repeat picks of one day count)
   const { tick } = useOffline();
   const { data, loading, reload } = useLoad(() => dayData(date), [date, tick]);
   const [menu, setMenu] = useState<Meal | null>(null);
@@ -52,6 +57,7 @@ export default function Diary() {
   const activityKcal = data?.activity?.kcal ?? 0;
   const burned = (data?.exercises ?? []).reduce((a, e) => a + e.kcal, 0) + activityKcal;
   const goal = user.calorie_goal || 2000;
+  const split = parseMealSplit(user.meal_split);
   const left = goal - eaten.kcal + burned;
   const mg = macroGrams(goal, { protein: user.protein_pct, carbs: user.carbs_pct, fat: user.fat_pct });
   const waterMl = (data?.water ?? []).reduce((a, w) => a + w.ml, 0);
@@ -81,7 +87,7 @@ export default function Diary() {
 
   return (
     <Screen>
-      <Title right={<><IconBtn icon="calendar-outline" label={tr('diary.planner')} onPress={() => router.push('/planner')} /><IconBtn icon="cart-outline" label={tr('diary.groceryList')} onPress={() => router.push('/grocery')} /></>}>{label}</Title>
+      <Title right={<><IconBtn icon="calendar-number-outline" label={tr('calendar.open')} onPress={() => router.push('/calendar')} /><IconBtn icon="reader-outline" label={tr('diary.planner')} onPress={() => router.push('/planner')} /><IconBtn icon="cart-outline" label={tr('diary.groceryList')} onPress={() => router.push('/grocery')} /></>}>{label}</Title>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Pressable hitSlop={8} onPress={() => setDate(addDays(date, -7))}><Ionicons name="chevron-back" size={22} color={t.sub} /></Pressable>
@@ -101,6 +107,8 @@ export default function Diary() {
 
       {loading && !data ? <Spinner /> : (
         <>
+          {date === today ? <><ProgramCard /><YesterdayCard today={today} /></> : null}
+
           <Card onPress={() => router.push({ pathname: '/nutrients', params: { date } })}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
               <Stat label={tr('diary.eaten')} value={Math.round(eaten.kcal)} icon="restaurant" color={t.primary} />
@@ -128,8 +136,9 @@ export default function Diary() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: t.text, fontWeight: '700', fontSize: 16 }}>{mealLabel(m.key)}</Text>
-                    <Sub>{tr('diary.kcalN', { n: Math.round(kcal) })}</Sub>
+                    <Sub>{split ? tr('diary.budget', { n: Math.round(kcal), b: mealBudget(goal, split, m.key) }) : tr('diary.kcalN', { n: Math.round(kcal) })}</Sub>
                   </View>
+                  <IconBtn icon="bulb-outline" label={tr('ideas.forMeal', { meal: mealLabel(m.key) })} onPress={() => router.push({ pathname: '/ideas', params: { meal: m.key, date } })} />
                   <IconBtn icon="ellipsis-horizontal" label={tr('diary.mealMenu')} onPress={() => setMenu(m.key)} />
                   <IconBtn icon="add" label={tr('diary.addTo', { meal: mealLabel(m.key) })} color={t.primary} onPress={() => router.push({ pathname: '/add-food', params: { meal: m.key, date } })} />
                 </View>
@@ -154,6 +163,8 @@ export default function Diary() {
               </Card>
             );
           })}
+
+          <MoodCard date={date} />
 
           <Card>
             <H right={<IconBtn icon="create-outline" color={t.primary} label={tr('activity.enter')} onPress={() => setStepsPrompt(true)} />}>{tr('activity.title')}</H>

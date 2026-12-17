@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { BarChart, LineChart } from '../../components/charts';
+import { MoodTrend } from '../../components/MoodCard';
 import { loc, useT } from '../../i18n';
 import { activityRange } from '../../lib/activity';
-import { weeklyInsights } from '../../lib/api';
+import { moodRange, weeklyInsights } from '../../lib/api';
 import type { Insights } from '../../lib/types';
 import { Button, Card, Chip, ChipRow, Divider, Empty, ErrorText, Field, H, IconBtn, Row, Screen, Spinner, Sub, Title } from '../../components/ui';
 import { healthEnabled, isAvailable, readLatestWeight, writeWeight } from '../../lib/health';
@@ -44,14 +45,15 @@ export default function Progress() {
         wsAll = await weights();
       }
     }
-    const [ws, totals, meas, fasts, water, act] = await Promise.all([
+    const [ws, totals, meas, fasts, water, act, mood] = await Promise.all([
       Promise.resolve(wsAll), dailyTotals(from, today),
       pb.collection('body_measurements').getList<Record<string, number | string>>(1, 5, { filter: pb.filter('user = {:u}', { u: uid() }), sort: '-date,-created' }),
       pb.collection('fasts').getFullList<{ start: string; end?: string; target_hours: number }>({ filter: pb.filter('user = {:u} && end != ""', { u: uid() }), fields: 'start,end,target_hours' }),
       pb.collection('water_logs').getFullList<{ date: string; ml: number }>({ filter: pb.filter('user = {:u} && date >= {:a}', { u: uid(), a: from }), fields: 'date,ml' }),
       activityRange(addDays(today, -30), today),
+      moodRange(addDays(today, -29), today).catch(() => []), // server without the mood journal
     ]);
-    return { ws, totals, meas: meas.items, fasts, water, act };
+    return { ws, totals, meas: meas.items, fasts, water, act, mood };
   }, [tick]);
   if (!user) return null;
   const u = user.units ?? 'metric';
@@ -160,7 +162,13 @@ export default function Progress() {
             <Sub>{tr('progress.stepsNote')}</Sub>
           </Card>
 
+          <MoodTrend logs={data?.mood ?? []} kcalByDay={data?.totals ?? new Map()} />
+
           <InsightsCard />
+
+          <Card onPress={() => router.push('/body-values')}>
+            <Row icon="pulse-outline" title={tr('body.title')} sub={tr('body.subtitle')} onPress={() => router.push('/body-values')} />
+          </Card>
 
           <Card>
             <H right={<IconBtn icon="add" color={t.primary} label={tr('progress.addMeasure')} onPress={() => router.push('/measure')} />}>{tr('progress.measurements')}</H>

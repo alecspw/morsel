@@ -4,7 +4,7 @@ import { cached, getQueue, isNetworkError, newTempId, write } from './offline';
 import { pb, uid } from './pb';
 import { overlayActivity, overlayFasts, overlayList } from './queue';
 import type { ImportFormat, ImportResult } from './importer';
-import type { ActivityLog, Entry, Fast, RecipePhoto, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
+import type { ActivityLog, BodyKind, BodyValue, Ideas, LabelScan, MoodLog, Entry, Fast, RecipePhoto, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
 
 const range = (from: string, to: string) => pb.filter('date >= {:a} && date <= {:b}', { a: from, b: to });
 const mine = () => pb.filter('user = {:u}', { u: uid() });
@@ -157,6 +157,35 @@ export async function aiEstimate(body: { text?: string; image_base64?: string; m
   const r = await pb.send<{ items: Ingredient[] }>('/api/morsel/ai/estimate', { method: 'POST', body });
   return r.items;
 }
+
+/** Nutrition label photo -> per-100g values to review before saving. */
+export const scanLabel = (image_base64: string, mime: string) => pb.send<LabelScan>('/api/morsel/ai/label', { method: 'POST', body: { image_base64, mime } });
+
+/** Speech to text: multipart `audio`; the server validates by file extension, so the name must match the recording. */
+export async function transcribe(uri: string): Promise<string> {
+  const blob = await (await fetch(uri)).blob(); // works for blob: and file: URIs
+  const mime = blob.type || 'audio/mp4';
+  const ext = mime.includes('webm') ? 'webm' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : mime.includes('mpeg') ? 'mp3' : 'm4a';
+  const name = `voice.${ext}`;
+  const fd = new FormData();
+  fd.append('audio', Platform.OS === 'web' ? blob : ({ uri, name, type: mime } as unknown as Blob), name);
+  return (await pb.send<{ text: string }>('/api/morsel/ai/transcribe', { method: 'POST', body: fd })).text;
+}
+
+// ---- meal ideas
+export const mealIdeas = (date: string, meal?: Meal) => pb.send<Ideas>('/api/morsel/ideas', { method: 'POST', body: { date, ...(meal ? { meal } : {}) } });
+
+// ---- mood journal (one row per user and day)
+export const moodRange = (from: string, to: string) => pb.collection('mood_logs').getFullList<MoodLog>({ filter: `${mine()} && ${range(from, to)}`, sort: 'date' });
+export const moodFor = (date: string) => pb.collection('mood_logs').getFirstListItem<MoodLog>(`${mine()} && ${range(date, date)}`).catch((e) => { if ((e as { status?: number }).status === 404) return null; throw e; });
+export async function saveMood(date: string, v: { mood: number; energy: number; hunger: number; tags: string[]; note: string }, existing?: string) {
+  return existing ? pb.collection('mood_logs').update<MoodLog>(existing, v) : pb.collection('mood_logs').create<MoodLog>({ user: uid(), date, ...v });
+}
+
+// ---- body values
+export const bodyValues = (kind: BodyKind) => pb.collection('body_values').getFullList<BodyValue>({ filter: `${mine()} && ${pb.filter('kind = {:k}', { k: kind })}`, sort: 'date,created', batch: 200 });
+export const addBodyValue = (v: { date: string; kind: BodyKind; systolic?: number; diastolic?: number; value?: number; unit: string; note?: string }) => pb.collection('body_values').create<BodyValue>({ user: uid(), ...v });
+export const deleteBodyValue = (id: string) => pb.collection('body_values').delete(id);
 
 // ---- recipes
 export const recipesList = () => cached('recipes', () => pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' }));

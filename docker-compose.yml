@@ -17,6 +17,16 @@ services:
   #   volumes:
   #     - ollama:/root/.ollama
 
+  # Optional: self-hosted speech-to-text with an OpenAI-compatible API (image name from memory, check its docs;
+  # any server exposing /v1/audio/transcriptions works). Then set STT_BASE_URL=http://whisper:8000/v1 and STT_MODEL
+  # to the model that server expects.
+  # whisper:
+  #   image: ghcr.io/speaches-ai/speaches:latest-cpu
+  #   restart: unless-stopped
+  #   volumes:
+  #     - whisper:/home/ubuntu/.cache/huggingface/hub
+
 volumes:
   pb_data:
+  # whisper:
   # ollama:
