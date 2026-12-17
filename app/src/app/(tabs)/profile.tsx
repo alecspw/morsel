@@ -7,6 +7,7 @@ import { Button, Card, Chip, ChipRow, Divider, ErrorText, Field, H, Row, Screen,
 import { LANGS, getLang, useT, type Lang } from '../../i18n';
 import { Units, shiftTime, volOut, volUnit, weightOut, weightUnit } from '../../lib/nutrition';
 import { Health, errMsg, health, pb, uid } from '../../lib/pb';
+import { healthEnabled, isAvailable, requestPermissions, setHealthEnabled } from '../../lib/health';
 import { getPrefs, scheduleMealReminders, setPrefs, setWaterReminders, type Prefs } from '../../lib/reminders';
 import { MEALS, mealLabel, type Meal } from '../../lib/types';
 import { useSession } from '../../lib/session';
@@ -25,6 +26,9 @@ export default function Profile() {
   const [h, setH] = useState<Health | null | false>(null);
   const [water, setWater] = useState(String(user?.water_goal_ml ?? 2000));
   const [err, setErr] = useState('');
+  const [hOn, setHOn] = useState(false);
+  const [hOk, setHOk] = useState(false);
+  useEffect(() => { healthEnabled().then(setHOn); isAvailable().then(setHOk); }, []);
   useEffect(() => { getPrefs().then(setP); health().then(setH).catch(() => setH(false)); }, []);
   if (!user) return null;
   const u = user.units ?? 'metric';
@@ -47,9 +51,13 @@ export default function Profile() {
     setP(next); await setPrefs(next);
   };
 
+  const toggleHealth = async (v: boolean) => {
+    if (v && !(await requestPermissions())) { notify(tr('profile.healthDenied')); return; }
+    await setHealthEnabled(v); setHOn(v);
+  };
   const exportData = async () => {
     try {
-      const out: Record<string, unknown> = { exported_at: new Date().toISOString(), profile: pb.authStore.record };
+      const out: Record<string, unknown> = { version: 1, exported_at: new Date().toISOString(), profile: pb.authStore.record };
       const f = pb.filter('user = {:u}', { u: uid() });
       for (const c of COLLECTIONS) out[c] = await pb.collection(c).getFullList({ filter: f, batch: 500 });
       out.foods = await pb.collection('foods').getFullList({ filter: pb.filter('owner = {:u}', { u: uid() }) });
@@ -92,6 +100,8 @@ export default function Profile() {
         <Row icon="calendar-outline" color={t.violet} title={tr('profile.planner')} onPress={() => router.push('/planner')} />
         <Divider />
         <Row icon="bookmark-outline" color={t.amber} title={tr('profile.savedMeals')} onPress={() => router.push('/saved-meals')} />
+        <Divider />
+        <Row icon="people-outline" color={t.blue} title={tr('profile.household')} onPress={() => router.push('/household')} />
       </Card>
 
       <Card style={{ gap: 12 }}>
@@ -130,6 +140,11 @@ export default function Profile() {
         })}
       </Card>
 
+      <Card>
+        <Row icon="heart-outline" color={t.red} title={tr('profile.health')} sub={hOk ? tr('profile.healthSub') : tr('profile.healthUnavailable')}
+          right={<Switch value={hOn} disabled={!hOk} onValueChange={toggleHealth} trackColor={{ true: t.primary }} />} />
+      </Card>
+
       <Card style={{ gap: 12 }}>
         <H>{tr('profile.language')}</H>
         <ChipRow>{LANGS.map((l) => <Chip key={l.key} label={l.label} active={getLang() === l.key} onPress={() => setLanguage(l.key)} />)}</ChipRow>
@@ -142,6 +157,9 @@ export default function Profile() {
 
       <Card>
         <Row icon="download-outline" title={tr('profile.export')} sub={tr('profile.exportSub')} onPress={exportData} />
+        <Divider />
+        <Divider />
+        <Row icon="cloud-upload-outline" color={t.blue} title={tr('profile.import')} sub={tr('profile.importSub')} onPress={() => router.push('/import')} />
         <Divider />
         <Row icon="information-circle-outline" color={t.sub} title={tr('profile.about')} onPress={() => router.push('/about')} />
       </Card>

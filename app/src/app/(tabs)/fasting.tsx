@@ -4,6 +4,8 @@ import { Ring } from '../../components/charts';
 import { loc, useT } from '../../i18n';
 import { Button, Card, Chip, ChipRow, Divider, Empty, ErrorText, Field, H, Row, Screen, Sub, Title } from '../../components/ui';
 import { fmtDuration } from '../../lib/nutrition';
+import { fastsList, startFast, updateFast } from '../../lib/api';
+import { useOffline } from '../../lib/offline';
 import { errMsg, pb, uid } from '../../lib/pb';
 import { cancelFastReminder, scheduleFastReminder } from '../../lib/reminders';
 import { useSession } from '../../lib/session';
@@ -20,7 +22,8 @@ export default function Fasting() {
   const t = useTheme();
   const tr = useT();
   const { user, refresh } = useSession();
-  const { data, reload } = useLoad(() => pb.collection('fasts').getFullList<Fast>({ filter: pb.filter('user = {:u}', { u: uid() }), sort: '-start', batch: 200 }));
+  const { tick } = useOffline();
+  const { data, reload } = useLoad(fastsList, [tick]);
   const [now, setNow] = useState(Date.now());
   const [custom, setCustom] = useState('36');
   const [err, setErr] = useState('');
@@ -34,12 +37,13 @@ export default function Fasting() {
   const start = async () => {
     setErr('');
     try {
-      const f = await pb.collection('fasts').create<Fast>({ user: uid(), start: new Date().toISOString(), target_hours: target, plan });
-      await scheduleFastReminder(new Date(new Date(f.start).getTime() + target * 3600_000));
+      const began = new Date();
+      await startFast({ start: began.toISOString(), target_hours: target, plan });
+      await scheduleFastReminder(new Date(began.getTime() + target * 3600_000));
       reload();
     } catch (e) { setErr(errMsg(e)); }
   };
-  const stop = async () => { await pb.collection('fasts').update(active!.id, { end: new Date().toISOString() }); await cancelFastReminder(); reload(); };
+  const stop = async () => { await updateFast(active!.id, { end: new Date().toISOString() }); await cancelFastReminder(); reload(); };
   const shift = async (min: number) => {
     const s = new Date(new Date(active!.start).getTime() + min * 60_000);
     if (s.getTime() > Date.now()) return;

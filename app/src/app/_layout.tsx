@@ -5,6 +5,8 @@ import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { setLang, useT } from '../i18n';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { useOfflineSync } from '../lib/offline';
 import { scheduleMealReminders } from '../lib/reminders';
 import { SessionProvider, useSession } from '../lib/session';
 import { useTheme } from '../theme';
@@ -24,6 +26,7 @@ function Gate() {
     else if (top === 'login' || top === 'onboarding') router.replace('/');
   }, [ready, user, top, router]);
 
+  useOfflineSync(user?.id);
   useEffect(() => { setLang(user?.language); }, [user?.language]);
   // Keep this device's local meal notifications in sync with the account setting.
   const mealSig = JSON.stringify(user?.meal_reminders ?? {});
@@ -34,7 +37,7 @@ function Gate() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: th.bg, justifyContent: 'center' }}><ActivityIndicator color={th.primary} /></View>;
   const modal = { presentation: 'modal' as const };
   return (
-    <>
+    <View style={{ flex: 1 }}>
       <StatusBar style={th.dark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerStyle: { backgroundColor: th.bg }, headerTintColor: th.text, headerShadowVisible: false, contentStyle: { backgroundColor: th.bg }, headerTitleStyle: { fontWeight: '700' } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -50,11 +53,14 @@ function Gate() {
         <Stack.Screen name="planner" options={{ title: t('screen.planner') }} />
         <Stack.Screen name="plan-add" options={{ title: t('screen.planAdd'), ...modal }} />
         <Stack.Screen name="saved-meals" options={{ title: t('screen.savedMeals') }} />
+        <Stack.Screen name="household" options={{ title: t('screen.household') }} />
+        <Stack.Screen name="import" options={{ title: t('screen.import') }} />
         <Stack.Screen name="about" options={{ title: t('screen.about') }} />
         <Stack.Screen name="recipe/[id]" options={{ title: t('screen.recipe') }} />
         <Stack.Screen name="recipe/edit" options={{ title: t('screen.recipe'), ...modal }} />
       </Stack>
-    </>
+      <OfflineBanner />
+    </View>
   );
 }
 

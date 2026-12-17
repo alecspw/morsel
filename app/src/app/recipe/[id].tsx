@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { loc, useT } from '../../i18n';
 import { addToPlan } from '../../lib/planner';
-import { addDays, parseKey } from '../../lib/nutrition';
-import { Button, Card, Chip, ChipRow, H, IconBtn, Row, Screen, Spinner, Sub } from '../../components/ui';
-import { addEntry, addGrocery, isFavorite, recipeImage, toggleFavorite } from '../../lib/api';
-import { pb, uid } from '../../lib/pb';
+import { addDays, parseKey, recipePortion } from '../../lib/nutrition';
+import { Button, Card, Chip, ChipRow, H, IconBtn, Menu, Row, Screen, Spinner, Sub } from '../../components/ui';
+import { addEntry, addGrocery, addRecipePhoto, isFavorite, photoUrl, recipeImage, recipePhotos, toggleFavorite } from '../../lib/api';
+import { canUseCamera, pickPhoto } from '../../lib/photo';
+import { errMsg, pb, uid } from '../../lib/pb';
 import { MEALS, mealLabel, type Meal, type Recipe } from '../../lib/types';
 import { confirm, notify, todayKey, useLoad } from '../../lib/util';
 import { macroColor, useTheme } from '../../theme';
@@ -24,6 +25,8 @@ export default function RecipeDetail() {
   const [meal, setMeal] = useState<Meal>('lunch');
   const [fav, setFav] = useState(false);
   const [planDay, setPlanDay] = useState(0);
+  const { data: photos, reload: reloadPhotos } = useLoad(() => recipePhotos(id), [id]);
+  const [addMenu, setAddMenu] = useState(false);
   useEffect(() => { isFavorite('recipe', id).then(setFav).catch(() => {}); }, [id]);
   if (!r) return <Spinner />;
 
@@ -33,7 +36,7 @@ export default function RecipeDetail() {
   const img = recipeImage(r);
 
   const toDiary = async () => {
-    await addEntry({ date: todayKey(), meal, recipe: r.id, name: r.name, amount_g: grams, kcal: Math.round(r.kcal_serving * portions), protein: +(r.protein_serving * portions).toFixed(1), carbs: +(r.carbs_serving * portions).toFixed(1), fat: +(r.fat_serving * portions).toFixed(1) });
+    await addEntry({ date: todayKey(), meal, recipe: r.id, name: r.name, ...recipePortion(r, portions) });
     router.dismissAll();
   };
   const toGrocery = async () => {
@@ -41,6 +44,9 @@ export default function RecipeDetail() {
     notify(tr('recipe.addedGrocery'), tr('recipe.nIngredients', { n: r.ingredients.length }));
   };
   const toPlan = async () => { await addToPlan(addDays(todayKey(), planDay), meal, r.id, portions); notify(tr('recipe.planned')); };
+  const addPhoto = async (src: 'library' | 'camera') => {
+    try { const uri = await pickPhoto(src); if (uri) { await addRecipePhoto(r.id, uri); reloadPhotos(); } } catch (e) { notify(errMsg(e)); }
+  };
   const del = () => confirm(tr('recipe.deleteTitle'), r.name, async () => { await pb.collection('recipes').delete(r.id); router.back(); });
 
   return (
@@ -90,6 +96,21 @@ export default function RecipeDetail() {
           ))}
         </Card>
       ) : null}
+
+      {photos ? (
+        <Card>
+          <H right={<Button kind="soft" icon="camera-outline" title={tr('recipe.addYourPhoto')} onPress={() => (canUseCamera ? setAddMenu(true) : addPhoto('library'))} style={{ paddingVertical: 8 }} />}>{tr('recipe.community')}</H>
+          {photos.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {photos.map((p) => <Image key={p.id} source={{ uri: photoUrl(p, '200x200') }} style={{ width: 120, height: 120, borderRadius: 14 }} />)}
+            </ScrollView>
+          ) : <Sub>{tr('recipe.noPhotos')}</Sub>}
+        </Card>
+      ) : null}
+      <Menu visible={addMenu} onClose={() => setAddMenu(false)} items={[
+        { label: tr('photo.camera'), icon: 'camera-outline', onPress: () => addPhoto('camera') },
+        { label: tr('photo.library'), icon: 'image-outline', onPress: () => addPhoto('library') },
+      ]} />
 
       <Card>
         <H>{tr(portions === 1 ? 'recipe.logOne' : 'recipe.logMany', { n: portions })}</H>

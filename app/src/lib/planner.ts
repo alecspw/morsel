@@ -1,5 +1,5 @@
 import { addGrocery, addEntry } from './api';
-import { mergeIngredients } from './nutrition';
+import { mergeIngredients, recipePortion } from './nutrition';
 import { pb, uid } from './pb';
 import type { Meal, PlanItem, Recipe } from './types';
 
@@ -14,12 +14,7 @@ export const removePlan = (id: string) => pb.collection('meal_plan').delete(id);
 export async function completePlan(p: PlanItem) {
   const r = p.expand?.recipe;
   if (!r) throw new Error('Recipe missing');
-  const s = p.servings;
-  await addEntry({
-    date: p.date.slice(0, 10), meal: p.meal, recipe: r.id, name: r.name,
-    amount_g: Math.round((r.ingredients.reduce((a, i) => a + i.amount_g, 0) / (r.servings || 1)) * s),
-    kcal: Math.round(r.kcal_serving * s), protein: +(r.protein_serving * s).toFixed(1), carbs: +(r.carbs_serving * s).toFixed(1), fat: +(r.fat_serving * s).toFixed(1),
-  });
+  await addEntry({ date: p.date.slice(0, 10), meal: p.meal, recipe: r.id, name: r.name, ...recipePortion(r, p.servings) });
   await pb.collection('meal_plan').update(p.id, { done: true });
 }
 

@@ -182,3 +182,13 @@ export function shiftTime(s: string, min: number): string {
   const t = (((h * 60 + m + min) % 1440) + 1440) % 1440;
   return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
 }
+
+type PortionRecipe = { servings: number; ingredients: { amount_g: number }[]; kcal_serving: number; protein_serving: number; carbs_serving: number; fat_serving: number; sugar_serving?: number; fiber_serving?: number; satfat_serving?: number; salt_serving?: number };
+/** Diary snapshot for eating `servings` portions of a recipe, including the optional micronutrients. */
+export function recipePortion(r: PortionRecipe, servings: number) {
+  return {
+    amount_g: Math.round((r.ingredients.reduce((a, i) => a + i.amount_g, 0) / (r.servings || 1)) * servings),
+    kcal: Math.round(r.kcal_serving * servings), protein: r1(r.protein_serving * servings), carbs: r1(r.carbs_serving * servings), fat: r1(r.fat_serving * servings),
+    sugar: r1((r.sugar_serving ?? 0) * servings), fiber: r1((r.fiber_serving ?? 0) * servings), satfat: r1((r.satfat_serving ?? 0) * servings), salt: r1((r.salt_serving ?? 0) * servings),
+  };
+}

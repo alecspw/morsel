@@ -1,10 +1,11 @@
-import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, Switch, View } from 'react-native';
 import { useT } from '../../i18n';
-import { Button, Card, ErrorText, Field, H, IconBtn, Screen, Sub } from '../../components/ui';
+import { Button, Card, ErrorText, Field, H, IconBtn, Menu, Row, Screen, Sub } from '../../components/ui';
 import { filePart, recipeImage, sumIngredients } from '../../lib/api';
+import { myHousehold } from '../../lib/household';
+import { canUseCamera, pickPhoto } from '../../lib/photo';
 import { errMsg, pb, uid } from '../../lib/pb';
 import type { Recipe } from '../../lib/types';
 import { num } from '../../lib/util';
@@ -25,23 +26,32 @@ export default function RecipeEdit() {
   const [steps, setSteps] = useState('');
   const [img, setImg] = useState<string | undefined>();
   const [newImg, setNewImg] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [micro, setMicro] = useState({ sugar: '', fiber: '', satfat: '', salt: '' });
+  const [share, setShare] = useState(false);
+  const [hhId, setHhId] = useState('');
+  const [removed, setRemoved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
+  useEffect(() => { myHousehold().then((h) => { if (h) setHhId(h.id); }).catch(() => {}); }, []);
   useEffect(() => {
     if (!id) return;
     pb.collection('recipes').getOne<Recipe>(id).then((r) => {
       setName(r.name); setDesc(r.description ?? ''); setServings(String(r.servings)); setPrep(String(r.prep_min)); setTags((r.tags ?? []).join(', '));
       setIngs(r.ingredients.map((i) => ({ name: i.name, g: String(i.amount_g), kcal: String(i.kcal), p: String(i.protein), c: String(i.carbs), f: String(i.fat) })));
-      setSteps((r.steps ?? []).join('\n')); setImg(recipeImage(r));
+      setSteps((r.steps ?? []).join('\n')); setImg(recipeImage(r)); setShare(!!r.household);
+      const m = (v?: number) => (v ? String(v) : '');
+      setMicro({ sugar: m(r.sugar_serving), fiber: m(r.fiber_serving), satfat: m(r.satfat_serving), salt: m(r.salt_serving) });
     });
   }, [id]);
 
   const upd = (i: number, k: keyof Ing, v: string) => setIngs((a) => a.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const pickImg = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [3, 2] });
-    if (!r.canceled) { setImg(r.assets[0].uri); setNewImg(true); }
+  const pickImg = async (src: 'library' | 'camera') => {
+    const uri = await pickPhoto(src);
+    if (uri) { setImg(uri); setNewImg(true); }
   };
+  const removeImg = () => { setImg(undefined); setNewImg(false); setRemoved(true); };
 
   const save = async () => {
     setBusy(true); setErr('');
@@ -51,6 +61,8 @@ export default function RecipeEdit() {
       const body = {
         name: name.trim(), description: desc.trim(), servings: sv, prep_min: num(prep), tags: tags.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
         ingredients, steps: steps.split('\n').map((s) => s.trim()).filter(Boolean), ...sumIngredients(ingredients, sv), owner: uid(),
+        sugar_serving: num(micro.sugar), fiber_serving: num(micro.fiber), satfat_serving: num(micro.satfat), salt_serving: num(micro.salt),
+        household: share ? hhId : '', ...(removed && !newImg ? { image: '' } : {}),
       };
       const { grams_serving: _g, ...rest } = body as typeof body & { grams_serving: number };
       let payload: object | FormData = rest;
@@ -68,7 +80,14 @@ export default function RecipeEdit() {
   return (
     <Screen footer={<><ErrorText>{err}</ErrorText><Button title={id ? tr('recipeEdit.save') : tr('recipeEdit.create')} onPress={save} loading={busy} disabled={!name.trim() || !ings.some((i) => i.name.trim())} /></>}>
       {img ? <Image source={{ uri: img }} style={{ height: 180, borderRadius: 16 }} /> : null}
-      <Button kind="soft" icon="image-outline" title={img ? tr('recipeEdit.changePhoto') : tr('recipeEdit.addPhoto')} onPress={pickImg} />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button kind="soft" icon="image-outline" title={img ? tr('recipeEdit.changePhoto') : tr('recipeEdit.addPhoto')} onPress={() => (canUseCamera ? setPhotoMenu(true) : pickImg('library'))} style={{ flex: 1 }} />
+        {img ? <Button kind="soft" icon="trash-outline" title={tr('recipeEdit.removePhoto')} onPress={removeImg} /> : null}
+      </View>
+      <Menu visible={photoMenu} onClose={() => setPhotoMenu(false)} items={[
+        { label: tr('photo.camera'), icon: 'camera-outline', onPress: () => pickImg('camera') },
+        { label: tr('photo.library'), icon: 'image-outline', onPress: () => pickImg('library') },
+      ]} />
       <Field label={tr('recipeEdit.name')} value={name} onChangeText={setName} autoCapitalize="sentences" />
       <Field label={tr('recipeEdit.description')} value={desc} onChangeText={setDesc} multiline autoCapitalize="sentences" />
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -95,6 +114,16 @@ export default function RecipeEdit() {
         </Card>
       ))}
       <Button kind="soft" icon="add" title={tr('recipeEdit.addIngredient')} onPress={() => setIngs([...ings, blank()])} />
+      <H>{tr('recipeEdit.micros')}</H>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Field label={tr('nutrients.sugar')} suffix="g" value={micro.sugar} onChangeText={(v) => setMicro({ ...micro, sugar: v })} keyboardType="decimal-pad" />
+        <Field label={tr('nutrients.fiber')} suffix="g" value={micro.fiber} onChangeText={(v) => setMicro({ ...micro, fiber: v })} keyboardType="decimal-pad" />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Field label={tr('nutrients.satfat')} suffix="g" value={micro.satfat} onChangeText={(v) => setMicro({ ...micro, satfat: v })} keyboardType="decimal-pad" />
+        <Field label={tr('nutrients.salt')} suffix="g" value={micro.salt} onChangeText={(v) => setMicro({ ...micro, salt: v })} keyboardType="decimal-pad" />
+      </View>
+      {hhId ? <Card><Row icon="people-outline" title={tr('recipeEdit.share')} sub={tr('recipeEdit.shareSub')} right={<Switch value={share} onValueChange={setShare} />} /></Card> : null}
       <Field label={tr('recipeEdit.method')} value={steps} onChangeText={setSteps} multiline autoCapitalize="sentences" style={{ minHeight: 120, textAlignVertical: 'top' }} />
       <Sub>{tr('recipeEdit.note')}</Sub>
     </Screen>

@@ -2,12 +2,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Card, Divider, Empty, Field, Row, Screen, Spinner } from '../components/ui';
 import { useT } from '../i18n';
-import { recipesList } from '../lib/api';
+import { recipesList, recipeThumb } from '../lib/api';
 import { addToPlan } from '../lib/planner';
 import { errMsg } from '../lib/pb';
 import type { Meal } from '../lib/types';
 import { notify, todayKey, useLoad } from '../lib/util';
 import { Fragment } from 'react';
+import { Image } from 'react-native';
 
 export default function PlanAdd() {
   const tr = useT();
@@ -27,7 +28,7 @@ export default function PlanAdd() {
           {list.map((r, i) => (
             <Fragment key={r.id}>
               {i ? <Divider /> : null}
-              <Row icon="restaurant-outline" title={r.name} sub={tr('planner.kcalServ', { n: Math.round(r.kcal_serving) })} onPress={() => pick(r.id)} />
+              <Row icon={recipeThumb(r) ? undefined : 'restaurant-outline'} left={recipeThumb(r) ? <Image source={{ uri: recipeThumb(r) }} style={{ width: 36, height: 36, borderRadius: 12 }} /> : undefined} title={r.name} sub={tr('planner.kcalServ', { n: Math.round(r.kcal_serving) })} onPress={() => pick(r.id)} />
             </Fragment>
           ))}
         </Card>

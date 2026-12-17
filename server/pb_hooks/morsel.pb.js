@@ -159,3 +159,148 @@ routerAdd("POST", "/api/morsel/ai/insights", (e) => {
   out.ai = true;
   return e.json(200, out);
 }, $apis.requireAuth());
+
+// ---------- Households ----------
+routerAdd("POST", "/api/morsel/household", (e) => {
+  const lib = require(`${__hooks}/lib.js`);
+  const name = String((e.requestInfo().body || {}).name || "").trim().slice(0, 80);
+  if (!name) return e.json(400, { error: "name_required" });
+  const rec = new Record($app.findCollectionByNameOrId("households"));
+  rec.set("name", name); rec.set("owner", e.auth.id); rec.set("members", [e.auth.id]); rec.set("invite_code", lib.inviteCode());
+  $app.save(rec);
+  return e.json(200, rec);
+}, $apis.requireAuth());
+
+routerAdd("POST", "/api/morsel/household/join", (e) => {
+  const code = String((e.requestInfo().body || {}).code || "").trim().toUpperCase();
+  let rec;
+  try { rec = code ? $app.findFirstRecordByData("households", "invite_code", code) : null; } catch (_) { rec = null; }
+  if (!rec) return e.json(404, { error: "invalid_code" });
+  const m = rec.getStringSlice("members");
+  if (m.indexOf(e.auth.id) < 0) { rec.set("members", m.concat([e.auth.id])); $app.save(rec); }
+  return e.json(200, rec);
+}, $apis.requireAuth());
+
+routerAdd("POST", "/api/morsel/household/{id}/leave", (e) => {
+  let rec;
+  try { rec = $app.findRecordById("households", e.request.pathValue("id")); } catch (_) { return e.json(404, { error: "not_found" }); }
+  const uid = e.auth.id, m = rec.getStringSlice("members");
+  if (m.indexOf(uid) < 0) return e.json(404, { error: "not_found" });
+  const rest = m.filter((x) => x !== uid);
+  if (!rest.length) { $app.delete(rec); return e.json(200, { left: true, deleted: true }); }
+  rec.set("members", rest);
+  if (rec.getString("owner") === uid) rec.set("owner", rest[0]);
+  $app.save(rec);
+  return e.json(200, { left: true, deleted: false });
+}, $apis.requireAuth());
+
+routerAdd("POST", "/api/morsel/household/{id}/rotate-code", (e) => {
+  const lib = require(`${__hooks}/lib.js`);
+  let rec;
+  try { rec = $app.findRecordById("households", e.request.pathValue("id")); } catch (_) { return e.json(404, { error: "not_found" }); }
+  if (rec.getString("owner") !== e.auth.id) return e.json(403, { error: "owner_only" });
+  rec.set("invite_code", lib.inviteCode());
+  $app.save(rec);
+  return e.json(200, rec);
+}, $apis.requireAuth());
+
+// ---------- Import ----------
+routerAdd("POST", "/api/morsel/import", (e) => {
+  const lib = require(`${__hooks}/lib.js`);
+  const body = e.requestInfo().body || {};
+  const uid = e.auth.id;
+  const MAX_ROWS = 20000, MAX_ERR = 50;
+  const imported = {}; let skipped = 0; const errors = [];
+  const err = (row, message) => { if (errors.length < MAX_ERR) errors.push({ row: row, message: message }); };
+  const okDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
+  const raw = body.data;
+  if (typeof raw !== "string" || !raw.length) return e.json(400, { error: "data_required" });
+  if (raw.length > 5 * 1024 * 1024) return e.json(413, { error: "too_large" });
+  const format = body.format;
+  if (format !== "csv" && format !== "morsel-json") return e.json(400, { error: "invalid_format" });
+
+  // jobs: [collectionName, fields-object, rowLabel]
+  const jobs = [];
+  if (format === "csv") {
+    const rows = lib.parseCsv(raw.replace(/^\uFEFF/, ""));
+    if (!rows.length) return e.json(400, { error: "empty" });
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    for (const h of ["date", "meal", "name", "amount_g", "kcal", "protein", "carbs", "fat"]) if (head.indexOf(h) < 0) return e.json(400, { error: "missing_column", column: h });
+    if (rows.length - 1 > MAX_ROWS) return e.json(413, { error: "too_many_rows" });
+    const nums = ["amount_g", "kcal", "protein", "carbs", "fat", "sugar", "fiber", "satfat", "salt"];
+    for (let i = 1; i < rows.length; i++) {
+      const o = {}; head.forEach((h, k) => (o[h] = (rows[i][k] || "").trim()));
+      const line = i + 1;
+      if (!okDate(o.date)) { err(line, "invalid date (YYYY-MM-DD)"); skipped++; continue; }
+      if (["breakfast", "lunch", "dinner", "snack"].indexOf(o.meal) < 0) { err(line, "invalid meal"); skipped++; continue; }
+      if (!o.name) { err(line, "name required"); skipped++; continue; }
+      const rec = { date: o.date, meal: o.meal, name: o.name.slice(0, 200) };
+      let bad = null;
+      for (const k of nums) {
+        if (o[k] === undefined || o[k] === "") { if (head.indexOf(k) >= 0 && k !== "sugar" && k !== "fiber" && k !== "satfat" && k !== "salt") bad = k + " required"; rec[k] = 0; continue; }
+        const v = Number(o[k]);
+        if (!isFinite(v) || v < 0) { bad = k + " must be a number >= 0"; break; }
+        rec[k] = v;
+      }
+      if (bad) { err(line, bad); skipped++; continue; }
+      jobs.push(["diary_entries", rec, line]);
+    }
+  } else {
+    let doc;
+    try { doc = JSON.parse(raw); } catch (_) { return e.json(400, { error: "invalid_json" }); }
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return e.json(400, { error: "invalid_json" });
+    const order = ["foods", "recipes", "meals", "diary_entries", "weights", "body_measurements", "water_logs", "fasts", "exercises", "activity", "meal_plan", "grocery_items"];
+    let total = 0;
+    for (const c of order) { if (Array.isArray(doc[c])) total += doc[c].length; }
+    if (total > MAX_ROWS) return e.json(413, { error: "too_many_rows" });
+    for (const c of order) {
+      if (!Array.isArray(doc[c])) continue;
+      doc[c].forEach((r, i) => { if (r && typeof r === "object") jobs.push([c, r, c + "[" + i + "]"]); else { err(c + "[" + i + "]", "not an object"); skipped++; } });
+    }
+  }
+
+  const ownerCols = { foods: 1, recipes: 1 };
+  const strip = ["id", "user", "owner", "collectionId", "collectionName", "created", "updated", "expand"];
+  const ocheck = (o, u) => (o === "" && u === "") || ((o === "" || o === uid) && u === uid);
+  $app.runInTransaction((tx) => {
+    const seen = {};
+    for (const [cname, src, label] of jobs) {
+      try {
+        const col = tx.findCollectionByNameOrId(cname);
+        const rec = new Record(col);
+        for (const f of col.fields) {
+          const n = f.name;
+          if (strip.indexOf(n) >= 0 || f.type() === "file" || f.type() === "autodate" || !(n in src)) continue;
+          let v = src[n];
+          if (f.type() === "relation") {
+            let ok = false;
+            if (n === "user" || n === "owner") continue;
+            try {
+              if (v) {
+                const target = tx.findRecordById(f.collectionId, String(v));
+                const o = target.collection().fields.getByName("owner") ? target.getString("owner") : "";
+                const u = target.collection().fields.getByName("user") ? target.getString("user") : uid;
+                if (n === "household") ok = target.getStringSlice("members").indexOf(uid) >= 0;
+                else ok = ocheck(o, u);
+              }
+            } catch (_) {}
+            v = ok ? v : "";
+          }
+          rec.set(n, v);
+        }
+        rec.set(ownerCols[cname] ? "owner" : "user", uid);
+        if (cname === "meal_plan" && !rec.getString("recipe")) { err(label, "recipe not found"); skipped++; continue; }
+        if (cname === "activity") {
+          const d = rec.getString("date");
+          let exists = seen[d];
+          if (!exists) { try { tx.findFirstRecordByFilter("activity", "user = {:u} && date = {:d}", { u: uid, d: d }); exists = true; } catch (_) {} }
+          if (exists) { skipped++; continue; }
+          seen[d] = true;
+        }
+        tx.save(rec);
+        imported[cname] = (imported[cname] || 0) + 1;
+      } catch (ex) { err(label, String(ex.message || ex).slice(0, 200)); skipped++; }
+    }
+  });
+  return e.json(200, { imported: imported, skipped: skipped, errors: errors });
+}, $apis.requireAuth(), $apis.bodyLimit(6 * 1024 * 1024));

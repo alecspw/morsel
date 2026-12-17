@@ -98,3 +98,8 @@ test('time helpers', () => {
   assert.equal(n.shiftTime('23:45', 30), '00:15');
   assert.equal(n.shiftTime('00:10', -30), '23:40');
 });
+
+test('recipePortion snapshots micros per serving', () => {
+  const r = { servings: 2, ingredients: [{ amount_g: 300 }, { amount_g: 100 }], kcal_serving: 400, protein_serving: 20, carbs_serving: 40, fat_serving: 10, sugar_serving: 5, fiber_serving: 3, salt_serving: 0.5 };
+  assert.deepEqual(n.recipePortion(r, 1.5), { amount_g: 300, kcal: 600, protein: 30, carbs: 60, fat: 15, sugar: 7.5, fiber: 4.5, satfat: 0, salt: 0.8 });
+});

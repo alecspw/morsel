@@ -149,10 +149,11 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   );
 }
 
-export function Row({ icon, title, sub, right, onPress, color }: { icon?: IconName; title: string; sub?: string; right?: ReactNode; onPress?: () => void; color?: string }) {
+export function Row({ icon, title, sub, right, onPress, color, left }: { icon?: IconName; title: string; sub?: string; right?: ReactNode; onPress?: () => void; color?: string; left?: ReactNode }) {
   const t = useTheme();
   const inner = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 12 }}>
+      {left ?? null}
       {icon ? (
         <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: (color ?? t.primary) + '22', alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={icon} size={19} color={color ?? t.primary} />

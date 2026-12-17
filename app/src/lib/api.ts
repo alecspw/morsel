@@ -1,7 +1,10 @@
 import { Platform } from 'react-native';
 import { addDays, dateKey } from './nutrition';
+import { cached, getQueue, isNetworkError, newTempId, write } from './offline';
 import { pb, uid } from './pb';
-import type { ActivityLog, Entry, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
+import { overlayActivity, overlayFasts, overlayList } from './queue';
+import type { ImportFormat, ImportResult } from './importer';
+import type { ActivityLog, Entry, Fast, RecipePhoto, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
 
 const range = (from: string, to: string) => pb.filter('date >= {:a} && date <= {:b}', { a: from, b: to });
 const mine = () => pb.filter('user = {:u}', { u: uid() });
@@ -9,18 +12,36 @@ export const day = (r: { date: string }) => r.date.slice(0, 10);
 
 // ---- diary
 export async function dayData(date: string) {
-  const f = `${mine()} && ${range(date, date)}`;
-  const [entries, water, exercises, activity] = await Promise.all([
-    pb.collection('diary_entries').getFullList<Entry>({ filter: f, sort: 'created' }),
-    pb.collection('water_logs').getFullList<{ id: string; ml: number }>({ filter: f, sort: 'created' }),
-    pb.collection('exercises').getFullList<Exercise>({ filter: f, sort: 'created' }),
-    pb.collection('activity').getFirstListItem<ActivityLog>(f).catch(() => null), // missing on older servers or not logged yet
-  ]);
-  return { entries, water, exercises, activity };
+  const raw = await cached(`day.${date}`, async () => {
+    const f = `${mine()} && ${range(date, date)}`;
+    const [entries, water, exercises, activity] = await Promise.all([
+      pb.collection('diary_entries').getFullList<Entry>({ filter: f, sort: 'created' }),
+      pb.collection('water_logs').getFullList<{ id: string; ml: number }>({ filter: f, sort: 'created' }),
+      pb.collection('exercises').getFullList<Exercise>({ filter: f, sort: 'created' }),
+      pb.collection('activity').getFirstListItem<ActivityLog>(f).catch((e) => { if (isNetworkError(e)) throw e; return null; }), // missing on older servers or not logged yet
+    ]);
+    return { entries, water, exercises, activity };
+  });
+  const q = getQueue();
+  const on = (b: Record<string, unknown>) => String(b.date).slice(0, 10) === date;
+  return {
+    entries: overlayList(raw.entries, q, 'entry.create', 'entry.delete', on),
+    water: overlayList(raw.water, q, 'water.create', 'water.delete', on),
+    exercises: raw.exercises,
+    activity: overlayActivity(raw.activity, q, date),
+  };
 }
 
+export const addWater = (date: string, ml: number) => write({ kind: 'water.create', tempId: newTempId(), body: { user: uid(), date, ml } });
+export const deleteWater = (id: string) => write({ kind: 'water.delete', targetId: id });
+export const deleteEntry = (id: string) => write({ kind: 'entry.delete', targetId: id });
+export const addWeight = (date: string, kg: number) => write({ kind: 'weight.create', tempId: newTempId(), body: { user: uid(), date, kg } });
+export const startFast = (body: { start: string; target_hours: number; plan: string }) => write({ kind: 'fast.create', tempId: newTempId(), body: { user: uid(), ...body } });
+export const updateFast = (id: string, body: Record<string, unknown>) => write({ kind: 'fast.update', targetId: id, body });
+export const fastsList = async () => overlayFasts(await cached('fasts', () => pb.collection('fasts').getFullList<Fast>({ filter: mine(), sort: '-start', batch: 200 })), getQueue());
+
 export async function addEntry(e: { date: string; meal: Meal; food?: string; recipe?: string; name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number; sugar?: number; fiber?: number; satfat?: number; salt?: number }) {
-  return pb.collection('diary_entries').create<Entry>({ ...e, user: uid(), food: e.food || '', recipe: e.recipe || '' });
+  return write({ kind: 'entry.create', tempId: newTempId(), body: { ...e, user: uid(), food: e.food || '', recipe: e.recipe || '' } });
 }
 
 /** Days (YYYY-MM-DD) in a range with their macro totals, for stats and streaks. */
@@ -138,8 +159,19 @@ export async function aiEstimate(body: { text?: string; image_base64?: string; m
 }
 
 // ---- recipes
-export const recipesList = () => pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' });
+export const recipesList = () => cached('recipes', () => pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' }));
 export const recipeImage = (r: Recipe) => (r.image ? pb.files.getURL(r, r.image, { thumb: '600x400' }) : undefined);
+export const recipeThumb = (r: Recipe) => (r.image ? pb.files.getURL(r, r.image, { thumb: '200x200' }) : undefined);
+
+/** Community photos for a recipe; null when the server has no such collection (the section then stays hidden). */
+export const recipePhotos = (recipe: string) => pb.collection('recipe_photos').getFullList<RecipePhoto>({ filter: pb.filter('recipe = {:r}', { r: recipe }), sort: '-created' }).catch(() => null);
+export async function addRecipePhoto(recipe: string, uri: string) {
+  const fd = new FormData();
+  fd.append('user', uid()); fd.append('recipe', recipe);
+  fd.append('image', await filePart(uri), 'photo.jpg');
+  return pb.collection('recipe_photos').create<RecipePhoto>(fd);
+}
+export const photoUrl = (p: RecipePhoto, thumb = '200x200') => pb.files.getURL(p, p.image, { thumb });
 
 export const sumIngredients = (ing: Ingredient[], servings: number) => {
   const s = Math.max(1, servings);
@@ -157,14 +189,17 @@ export async function filePart(uri: string, name = 'photo.jpg', type = 'image/jp
 export const weeklyInsights = (from: string, to: string) => pb.send<Insights>('/api/morsel/ai/insights', { method: 'POST', body: { from, to } });
 
 // ---- grocery
-export async function addGrocery(items: { name: string; quantity: string; recipe?: string }[]) {
-  await Promise.all(items.map((i) => pb.collection('grocery_items').create({ user: uid(), checked: false, recipe: '', ...i })));
+export async function addGrocery(items: { name: string; quantity: string; recipe?: string }[], household = '') {
+  await Promise.all(items.map((i) => pb.collection('grocery_items').create({ user: uid(), checked: false, recipe: '', household, ...i })));
 }
-export const groceries = () => pb.collection('grocery_items').getFullList<Grocery>({ filter: mine(), sort: 'checked,created' });
+/** Mine plus, on servers with households, the shared items of my household (the server rules decide what is visible). */
+export const groceries = () => pb.collection('grocery_items').getFullList<Grocery>({ sort: 'checked,created' });
 
 // ---- weights / measures / water / fasts
-export const weights = () => pb.collection('weights').getFullList<{ id: string; date: string; kg: number }>({ filter: mine(), sort: 'date,created' });
+export const weights = async () => overlayList(await cached('weights', () => pb.collection('weights').getFullList<{ id: string; date: string; kg: number }>({ filter: mine(), sort: 'date,created' })), getQueue(), 'weight.create', null);
 export const lastWeightKg = async (fallback: number) => (await weights()).at(-1)?.kg ?? fallback;
 
 export const weekDates = (center: string) => Array.from({ length: 7 }, (_, i) => addDays(center, i - 3));
 export const todayStr = () => dateKey(new Date());
+
+export const uploadImport = (format: ImportFormat, data: string) => pb.send<ImportResult>('/api/morsel/import', { method: 'POST', body: { format, data } });

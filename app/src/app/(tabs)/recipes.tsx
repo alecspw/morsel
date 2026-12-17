@@ -47,8 +47,9 @@ export default function Recipes() {
               <View style={{ height: 90, backgroundColor: t.coral + '22', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="restaurant" size={34} color={t.coral} /></View>
             )}
             <View style={{ padding: 14, gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={{ flex: 1, color: t.text, fontSize: 17, fontWeight: '700' }}>{r.name}</Text>
+                {r.household ? <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: t.violet + '22', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}><Ionicons name="people" size={12} color={t.violet} /><Text style={{ color: t.violet, fontSize: 11, fontWeight: '700' }}>{tr('recipes.household')}</Text></View> : null}
                 {data!.fav.has(r.id) ? <Ionicons name="heart" size={18} color={t.red} /> : null}
               </View>
               <Sub>{Math.round(r.kcal_serving)} kcal  ·  P {Math.round(r.protein_serving)}  C {Math.round(r.carbs_serving)}  F {Math.round(r.fat_serving)}  ·  {tr('common.minShort', { n: r.prep_min })}</Sub>

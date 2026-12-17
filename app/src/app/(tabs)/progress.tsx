@@ -8,7 +8,9 @@ import { activityRange } from '../../lib/activity';
 import { weeklyInsights } from '../../lib/api';
 import type { Insights } from '../../lib/types';
 import { Button, Card, Chip, ChipRow, Divider, Empty, ErrorText, Field, H, IconBtn, Row, Screen, Spinner, Sub, Title } from '../../components/ui';
-import { dailyTotals, day, weights } from '../../lib/api';
+import { healthEnabled, isAvailable, readLatestWeight, writeWeight } from '../../lib/health';
+import { addWeight, dailyTotals, day, weights } from '../../lib/api';
+import { useOffline } from '../../lib/offline';
 import { DEFAULT_STEP_GOAL, addDays, currentStreak, dateKey, lenOut, lenUnit, longestStreak, parseKey, weightIn, weightOut, weightUnit } from '../../lib/nutrition';
 import { errMsg, pb, uid } from '../../lib/pb';
 import { useSession } from '../../lib/session';
@@ -30,17 +32,27 @@ export default function Progress() {
   const [w, setW] = useState('');
   const [err, setErr] = useState('');
 
+  const { tick } = useOffline();
   const { data, loading, reload } = useLoad(async () => {
     const from = addDays(today, -365);
+    let wsAll = await weights();
+    if (await healthEnabled() && await isAvailable()) { // pull a newer weight from the phone's health store
+      const hw = await readLatestWeight();
+      const last = wsAll.at(-1);
+      if (hw && hw.at.getTime() > Date.now() - 365 * 864e5 && (!last || dateKey(hw.at) > day(last))) {
+        await addWeight(dateKey(hw.at), +hw.kg.toFixed(1)).catch(() => {});
+        wsAll = await weights();
+      }
+    }
     const [ws, totals, meas, fasts, water, act] = await Promise.all([
-      weights(), dailyTotals(from, today),
+      Promise.resolve(wsAll), dailyTotals(from, today),
       pb.collection('body_measurements').getList<Record<string, number | string>>(1, 5, { filter: pb.filter('user = {:u}', { u: uid() }), sort: '-date,-created' }),
       pb.collection('fasts').getFullList<{ start: string; end?: string; target_hours: number }>({ filter: pb.filter('user = {:u} && end != ""', { u: uid() }), fields: 'start,end,target_hours' }),
       pb.collection('water_logs').getFullList<{ date: string; ml: number }>({ filter: pb.filter('user = {:u} && date >= {:a}', { u: uid(), a: from }), fields: 'date,ml' }),
       activityRange(addDays(today, -30), today),
     ]);
     return { ws, totals, meas: meas.items, fasts, water, act };
-  });
+  }, [tick]);
   if (!user) return null;
   const u = user.units ?? 'metric';
 
@@ -49,7 +61,8 @@ export default function Progress() {
     try {
       const kg = weightIn(num(w), u);
       if (kg < 20 || kg > 500) throw new Error(tr('progress.badWeight'));
-      await pb.collection('weights').create({ user: uid(), date: today, kg: +kg.toFixed(1) });
+      await addWeight(today, +kg.toFixed(1));
+      if (await healthEnabled()) writeWeight(+kg.toFixed(1));
       setW(''); reload();
     } catch (e) { setErr(errMsg(e)); }
   };

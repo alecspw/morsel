@@ -35,11 +35,14 @@ export interface Recipe extends RecordModel {
   owner?: string; name: string; description: string; servings: number; prep_min: number; image?: string;
   tags: string[]; ingredients: Ingredient[]; steps: string[];
   kcal_serving: number; protein_serving: number; carbs_serving: number; fat_serving: number;
+  sugar_serving?: number; fiber_serving?: number; satfat_serving?: number; salt_serving?: number; household?: string;
 }
+export interface Household extends RecordModel { name: string; owner: string; members: string[]; invite_code: string; expand?: { members?: { id: string; name?: string; email?: string }[] } }
+export interface RecipePhoto extends RecordModel { user: string; recipe: string; image: string }
 export interface Fast extends RecordModel { user: string; start: string; end?: string; target_hours: number; plan: string }
 export interface Weight extends RecordModel { date: string; kg: number }
 export interface Exercise extends RecordModel { date: string; name: string; minutes: number; kcal: number }
-export interface Grocery extends RecordModel { name: string; quantity: string; checked: boolean; recipe?: string }
+export interface Grocery extends RecordModel { name: string; quantity: string; checked: boolean; recipe?: string; household?: string }
 
 export interface SavedItem { name: string; amount_g: number; kcal: number; protein: number; carbs: number; fat: number; sugar?: number; fiber?: number; satfat?: number; salt?: number; food?: string }
 export interface SavedMeal extends RecordModel { user: string; name: string; items: SavedItem[] }

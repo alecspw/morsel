@@ -2,8 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { Image } from 'react-native';
 import { Button, Card, IconBtn, Screen, Spinner, Stepper, Sub } from '../components/ui';
 import { loc, useT } from '../i18n';
+import { recipeThumb } from '../lib/api';
 import { addDays, dateKey, parseKey, weekStart } from '../lib/nutrition';
 import { addPlanToGrocery, completePlan, planWeek, removePlan, setServings } from '../lib/planner';
 import { errMsg } from '../lib/pb';
@@ -71,6 +73,7 @@ function PlanRow({ p, onServings, onDone, onRemove }: { p: PlanItem; onServings:
       <Pressable hitSlop={8} accessibilityLabel={p.done ? tr('planner.done') : tr('planner.markDone')} disabled={p.done || !r} onPress={onDone}>
         <Ionicons name={p.done ? 'checkmark-circle' : 'ellipse-outline'} size={28} color={p.done ? t.mint : t.sub} />
       </Pressable>
+      {r && recipeThumb(r) ? <Image source={{ uri: recipeThumb(r) }} style={{ width: 36, height: 36, borderRadius: 10 }} /> : null}
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontWeight: '600', textDecorationLine: p.done ? 'line-through' : 'none' }} numberOfLines={1}>{r?.name ?? '?'}</Text>
         {r ? <Sub>{tr('diary.kcalN', { n: Math.round(r.kcal_serving * p.servings) })}</Sub> : null}

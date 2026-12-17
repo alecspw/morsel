@@ -1,0 +1,4 @@
+date,meal,name,amount_g,kcal,protein,carbs,fat,sugar,fiber,satfat,salt
+2025-01-15,breakfast,Rolled oats with milk,250,310,12,48,7,9,6,2.1,0.2
+2025-01-15,lunch,"Chicken salad, large",320,420,38,12,24,4,3,4.5,1.1
+2025-01-16,snack,Apple,180,95,0.5,25,0.3,19,4.4,0,0

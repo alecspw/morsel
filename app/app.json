@@ -8,7 +8,10 @@
     "scheme": "morsel",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "org.morsel.app"
+      "bundleIdentifier": "app.morsel.tracker",
+      "infoPlist": {
+        "NSMotionUsageDescription": "Morsel reads your step count to show daily activity."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +21,14 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "org.morsel.app"
+      "package": "app.morsel.tracker",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACTIVITY_RECOGNITION",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.WRITE_WEIGHT"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -63,7 +73,23 @@
           "motionPermission": "Morsel reads your step count to show daily activity."
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      "expo-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Morsel reads your steps and weight to keep your diary up to date.",
+          "NSHealthUpdateUsageDescription": "Morsel saves the weights you log to Apple Health."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

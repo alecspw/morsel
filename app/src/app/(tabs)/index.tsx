@@ -6,11 +6,12 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { MacroBar, Ring } from '../../components/charts';
 import { Button, Card, H, IconBtn, Menu, Prompt, Screen, Spinner, Sub, Title } from '../../components/ui';
 import { loc, useT } from '../../i18n';
-import { dayData } from '../../lib/api';
-import { saveSteps, useDeviceSteps } from '../../lib/activity';
+import { addWater as logWater, dayData, deleteEntry, deleteWater } from '../../lib/api';
+import { useOffline } from '../../lib/offline';
+import { saveSteps, useDeviceSteps, useHealthSteps } from '../../lib/activity';
 import { copyEntries, entriesFor, saveMeal, yesterdayOf } from '../../lib/diary';
 import { DEFAULT_STEP_GOAL, addDays, dateKey, macroGrams, parseKey, volOut, volUnit } from '../../lib/nutrition';
-import { errMsg, pb, uid } from '../../lib/pb';
+import { errMsg, pb } from '../../lib/pb';
 import { useSession } from '../../lib/session';
 import { MEALS, mealLabel, type Entry, type Meal } from '../../lib/types';
 import { confirm, notify, num, useLoad } from '../../lib/util';
@@ -25,14 +26,17 @@ export default function Diary() {
   const { user } = useSession();
   const today = dateKey(new Date());
   const [date, setDate] = useState(today);
-  const { data, loading, reload } = useLoad(() => dayData(date), [date]);
+  const { tick } = useOffline();
+  const { data, loading, reload } = useLoad(() => dayData(date), [date, tick]);
   const [menu, setMenu] = useState<Meal | null>(null);
   const [saving, setSaving] = useState<Meal | null>(null);
   const [stepsPrompt, setStepsPrompt] = useState(false);
   const strip = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(date, i - 3)), [date]);
 
   // Device pedometer (native only) writes today's count; a manual value for another day stays as typed.
-  const live = useDeviceSteps(date === today && !!data, data?.activity?.steps ?? 0);
+  const hs = useHealthSteps(date === today);
+  const ped = useDeviceSteps(date === today && !!data && hs.on === false, data?.activity?.steps ?? 0);
+  const live = hs.on ? hs.steps : ped;
   const savedSteps = data?.activity?.steps ?? 0;
   const steps = date === today && live != null ? live : savedSteps;
   useEffect(() => {
@@ -55,9 +59,9 @@ export default function Diary() {
   const glasses = Math.max(1, Math.ceil(waterGoal / GLASS));
   const units = user.units ?? 'metric';
 
-  const addWater = async () => { await pb.collection('water_logs').create({ user: uid(), date, ml: GLASS }); reload(); };
-  const undoWater = async () => { const l = data?.water.at(-1); if (l) { await pb.collection('water_logs').delete(l.id); reload(); } };
-  const delEntry = async (e: Entry) => { await pb.collection('diary_entries').delete(e.id); reload(); };
+  const addWater = async () => { await logWater(date, GLASS); reload(); };
+  const undoWater = async () => { const l = data?.water.at(-1); if (l) { await deleteWater(l.id); reload(); } };
+  const delEntry = async (e: Entry) => { await deleteEntry(e.id); reload(); };
   const delEx = async (id: string) => { await pb.collection('exercises').delete(id); reload(); };
 
   const copy = async (list: Entry[], to: string, meal: Meal) => {
