@@ -1,0 +1,22 @@
+services:
+  pocketbase:
+    build: ./server
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    env_file:
+      - .env
+    volumes:
+      - pb_data:/pb_data
+
+  # Optional: fully local AI for meal estimates (no data leaves your machine).
+  # Then set AI_BASE_URL=http://ollama:11434/v1 and AI_MODEL=llava (or another vision model) in .env.
+  # ollama:
+  #   image: ollama/ollama
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ollama:/root/.ollama
+
+volumes:
+  pb_data:
+  # ollama:

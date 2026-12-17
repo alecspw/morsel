@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Morsel logo">
+  <rect width="256" height="256" rx="56" fill="#1F2A44"/>
+  <!-- leaf with a bite taken out of the lower right -->
+  <path fill="#FF6B4A" fill-rule="evenodd" d="M128 48c-44 0-72 34-72 76 0 44 32 84 72 84 14 0 27-4 38-12-8-4-13-12-13-22 0-14 11-24 25-24 6 0 11 2 15 5 3-9 5-18 5-28 0-48-28-79-70-79z"/>
+  <path fill="none" stroke="#1F2A44" stroke-width="10" stroke-linecap="round" d="M128 76c-4 34-4 70 0 112"/>
+  <path fill="none" stroke="#1F2A44" stroke-width="8" stroke-linecap="round" d="M128 118c-14-4-24-12-30-24M128 146c14-4 24-12 30-24"/>
+</svg>
