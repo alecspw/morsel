@@ -50,6 +50,13 @@ async function exec(op: Op): Promise<string | undefined> {
     case 'weight.create': return (await pb.collection('weights').create(op.body)).id;
     case 'fast.create': return (await pb.collection('fasts').create(op.body)).id;
     case 'fast.update': await pb.collection('fasts').update(op.targetId, op.body); return;
+    case 'body.create': return (await pb.collection('body_values').create(op.body)).id;
+    case 'body.delete': await pb.collection('body_values').delete(op.targetId); return;
+    case 'mood.upsert': { // unique per user+date: look up first so a replay updates instead of duplicating
+      const f = pb.filter('user = {:u} && date >= {:d} && date <= {:d}', { u: uid(), d: String(op.body.date).slice(0, 10) });
+      const ex = await pb.collection('mood_logs').getFirstListItem(f).catch((e) => { if (isNetworkError(e)) throw e; return null; });
+      return (ex ? await pb.collection('mood_logs').update(ex.id, op.body) : await pb.collection('mood_logs').create(op.body)).id;
+    }
     case 'activity.upsert': {
       const f = pb.filter('user = {:u} && date >= {:d} && date <= {:d}', { u: uid(), d: String(op.body.date).slice(0, 10) });
       const ex = await pb.collection('activity').getFirstListItem(f).catch((e) => { if (isNetworkError(e)) throw e; return null; });

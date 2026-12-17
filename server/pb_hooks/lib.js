@@ -10,7 +10,7 @@ module.exports = {
       method: "POST",
       headers: Object.assign({ "Content-Type": "application/json" }, key ? { Authorization: "Bearer " + key } : {}),
       body: JSON.stringify({ model: model, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: userContent }] }),
-      timeout: timeout || 90,
+      timeout: timeout || Number($os.getenv("AI_TIMEOUT")) || 90,
     });
     if (res.statusCode < 200 || res.statusCode >= 300) throw new Error("upstream_status_" + res.statusCode);
     return String(res.json.choices[0].message.content || "");

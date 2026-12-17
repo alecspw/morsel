@@ -64,7 +64,7 @@ export function MoodCard({ date }: { date: string }) {
   const save = async () => {
     setBusy(true);
     try {
-      const r = await saveMood(date, { mood: mood || 3, energy: energy || 3, hunger: hunger || 3, tags, note: note.trim() }, data?.id);
+      const r = await saveMood(date, { mood: mood || 3, energy: energy || 3, hunger: hunger || 3, tags, note: note.trim() });
       setData(r as MoodLog); setSaved(true);
     } catch (e) { notify(errMsg(e)); } finally { setBusy(false); }
   };

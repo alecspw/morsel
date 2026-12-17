@@ -76,6 +76,21 @@ release build (`npx expo prebuild` / EAS), not Expo Go or web. The app pushes nu
 `updateWidgets()` in `src/lib/widgets.ts`; mount `<WidgetSync />` (src/components/WidgetSync.tsx) inside
 the session provider to refresh them every 5 minutes and when the app returns to the foreground.
 
-iOS: not implemented yet. A WidgetKit extension (for example with `@bacons/apple-targets`) reading a
-shared App Group UserDefaults value written from the app is the planned follow-up; the snapshot shape in
-`src/lib/widgets.ts` is what it should consume.
+iOS: the same two widgets are a SwiftUI WidgetKit extension (`targets/widget/`, generated into the Xcode
+project by the `@bacons/apple-targets` config plugin). `updateWidgets()` writes the snapshot as JSON to the
+App Group `group.app.morsel.tracker` (set in `app.json` `ios.entitlements` and the target config) with
+`ExtensionStorage` and calls `reloadWidget()`; `<WidgetSync />` drives it exactly like Android. Build steps
+(macOS or EAS, Apple Developer account required, not Expo Go):
+
+```
+npx expo prebuild -p ios --clean      # generates the MorselWidgets target
+npx expo run:ios --device             # or: eas build -p ios
+```
+
+With EAS, run `eas credentials` / let EAS create provisioning for both the app and the
+`app.morsel.tracker.MorselWidgets` extension, and enable the App Groups capability for both identifiers.
+After install, long-press the home screen, "+", pick Morsel. Widget text is English only for now.
+
+**Not yet compiled or run.** This was written on Windows without Xcode: the Swift code, the target
+config and the entitlements have never been built. Expect to fix small things on the first macOS/EAS build
+(for example the target name, the deployment target, or App Group provisioning).

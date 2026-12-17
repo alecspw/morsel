@@ -12,7 +12,7 @@ export function WidgetSync() {
   const uid = user?.id;
   const goal = user?.calorie_goal;
   useEffect(() => {
-    if (Platform.OS !== 'android' || !uid || !pb.authStore.isValid) return;
+    if (Platform.OS === 'web' || !uid || !pb.authStore.isValid) return;
     let alive = true;
     const run = async () => {
       try {

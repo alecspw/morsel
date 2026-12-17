@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enqueue, isNetworkError, newTempId, overlayActivity, overlayFasts, overlayList, resolveTemp, type Op, type Queue } from './queue';
+import { enqueue, isNetworkError, newTempId, overlayActivity, overlayFasts, overlayList, overlayMood, resolveTemp, type Op, type Queue } from './queue';
 
 const create = (tempId: string, body = {}): Op => ({ id: 'o' + tempId, kind: 'entry.create', tempId, body });
 
@@ -50,4 +50,23 @@ test('network error detection', () => {
   assert.equal(isNetworkError({ status: 0 }), true);
   assert.equal(isNetworkError({ status: 0, isAbort: true }), false);
   assert.equal(isNetworkError({ status: 400 }), false);
+});
+
+test('mood upsert keeps one queued write per date, last wins (replay cannot duplicate)', () => {
+  let q = enqueue([], { id: 'a', kind: 'mood.upsert', body: { date: '2026-01-01', mood: 2 } });
+  q = enqueue(q, { id: 'b', kind: 'mood.upsert', body: { date: '2026-01-02', mood: 4 } });
+  q = enqueue(q, { id: 'c', kind: 'mood.upsert', body: { date: '2026-01-01', mood: 5 } });
+  assert.equal(q.length, 2);
+  assert.equal(overlayMood({ id: 'r1', mood: 1 }, q, '2026-01-01')?.mood, 5);
+  assert.equal(overlayMood({ id: 'r1', mood: 1 }, q, '2026-01-01')?.id, 'r1');
+});
+
+test('body value delete of a queued create cancels both; overlay filters by kind', () => {
+  const t = newTempId();
+  let q = enqueue([], { id: 'a', kind: 'body.create', tempId: t, body: { kind: 'resting_hr', value: 60 } });
+  const shown = overlayList<{ id: string }>([], q, 'body.create', 'body.delete', (b) => b.kind === 'resting_hr');
+  assert.equal(shown.length, 1);
+  assert.equal(overlayList<{ id: string }>([], q, 'body.create', 'body.delete', (b) => b.kind === 'blood_glucose').length, 0);
+  q = enqueue(q, { id: 'd', kind: 'body.delete', targetId: t });
+  assert.equal(q.length, 0);
 });

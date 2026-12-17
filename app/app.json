@@ -9,6 +9,9 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.morsel.tracker",
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.app.morsel.tracker"]
+      },
       "infoPlist": {
         "NSMotionUsageDescription": "Morsel reads your step count to show daily activity."
       }
@@ -80,6 +83,7 @@
         }
       ],
       "expo-localization",
+      "@bacons/apple-targets",
       "expo-health-connect",
       [
         "expo-build-properties",

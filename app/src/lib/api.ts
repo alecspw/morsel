@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { addDays, dateKey } from './nutrition';
 import { cached, getQueue, isNetworkError, newTempId, write } from './offline';
 import { pb, uid } from './pb';
-import { overlayActivity, overlayFasts, overlayList } from './queue';
+import { overlayActivity, overlayFasts, overlayList, overlayMood } from './queue';
 import type { ImportFormat, ImportResult } from './importer';
 import type { ActivityLog, BodyKind, BodyValue, Ideas, LabelScan, MoodLog, Entry, Fast, RecipePhoto, Exercise, Food, Grocery, Ingredient, Insights, Meal, Recipe } from './types';
 
@@ -177,15 +177,16 @@ export const mealIdeas = (date: string, meal?: Meal) => pb.send<Ideas>('/api/mor
 
 // ---- mood journal (one row per user and day)
 export const moodRange = (from: string, to: string) => pb.collection('mood_logs').getFullList<MoodLog>({ filter: `${mine()} && ${range(from, to)}`, sort: 'date' });
-export const moodFor = (date: string) => pb.collection('mood_logs').getFirstListItem<MoodLog>(`${mine()} && ${range(date, date)}`).catch((e) => { if ((e as { status?: number }).status === 404) return null; throw e; });
-export async function saveMood(date: string, v: { mood: number; energy: number; hunger: number; tags: string[]; note: string }, existing?: string) {
-  return existing ? pb.collection('mood_logs').update<MoodLog>(existing, v) : pb.collection('mood_logs').create<MoodLog>({ user: uid(), date, ...v });
+export const moodFor = async (date: string) => overlayMood(await cached(`mood.${date}`, () => pb.collection('mood_logs').getFirstListItem<MoodLog>(`${mine()} && ${range(date, date)}`).catch((e) => { if ((e as { status?: number }).status === 404) return null; throw e; })), getQueue(), date);
+export async function saveMood(date: string, v: { mood: number; energy: number; hunger: number; tags: string[]; note: string }) {
+  await write({ kind: 'mood.upsert', body: { user: uid(), date, ...v } });
+  return { id: 'tmp_mood', user: uid(), date, ...v } as MoodLog;
 }
 
 // ---- body values
-export const bodyValues = (kind: BodyKind) => pb.collection('body_values').getFullList<BodyValue>({ filter: `${mine()} && ${pb.filter('kind = {:k}', { k: kind })}`, sort: 'date,created', batch: 200 });
-export const addBodyValue = (v: { date: string; kind: BodyKind; systolic?: number; diastolic?: number; value?: number; unit: string; note?: string }) => pb.collection('body_values').create<BodyValue>({ user: uid(), ...v });
-export const deleteBodyValue = (id: string) => pb.collection('body_values').delete(id);
+export const bodyValues = async (kind: BodyKind) => overlayList(await cached(`body.${kind}`, () => pb.collection('body_values').getFullList<BodyValue>({ filter: `${mine()} && ${pb.filter('kind = {:k}', { k: kind })}`, sort: 'date,created', batch: 200 })), getQueue(), 'body.create', 'body.delete', (b) => b.kind === kind);
+export const addBodyValue = (v: { date: string; kind: BodyKind; systolic?: number; diastolic?: number; value?: number; unit: string; note?: string }) => write({ kind: 'body.create', tempId: newTempId(), body: { user: uid(), ...v } });
+export const deleteBodyValue = (id: string) => write({ kind: 'body.delete', targetId: id });
 
 // ---- recipes
 export const recipesList = () => cached('recipes', () => pb.collection('recipes').getFullList<Recipe>({ filter: pb.filter('owner = "" || owner = {:u}', { u: uid() }), sort: '-created' }));
